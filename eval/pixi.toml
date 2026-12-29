@@ -1,0 +1,27 @@
+[workspace]
+name = "llm-eval"
+channels = ["conda-forge"]
+# glibc matches the cluster. Do not raise it
+platforms = [{ name = "cluster", platform = "linux-64", glibc = "2.28" }]
+
+# Kept apart from the vLLM environment. This is what generated code runs in
+[dependencies]
+python = "3.12.*"
+scikit-image = "0.26.0.*"
+scipy = "*"
+matplotlib-base = "*"
+pandas = "*"
+ipython = "*"
+tifffile = "*"
+imagecodecs = "*"   # the test images cannot be opened without it
+tabulate = "*"      # pandas needs it for to_markdown()
+jinja2 = "*"        # pandas needs it for styled tables
+
+[activation.env]
+PYTHONPATH = ""
+PYTHONNOUSERSITE = "1"
+
+[tasks]
+data = "python fetch_data.py"
+test = { cmd = "python -m unittest -v test_counts test_runner", depends-on = ["data"] }
+baseline = { cmd = "python run_baseline.py", depends-on = ["data"] }

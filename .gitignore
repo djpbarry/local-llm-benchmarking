@@ -7,3 +7,8 @@
 
 # Model files and caches (tens of GB)
 cache/
+
+# Evaluation downloads and outputs
+eval/data/
+eval/results/
+__pycache__/

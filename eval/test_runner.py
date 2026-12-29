@@ -1,0 +1,60 @@
+"""Checks of the runner using small scripts written by us, not by a model."""
+
+import os
+import tempfile
+import unittest
+from pathlib import Path
+
+from fetch_data import DATA_DIR
+from runner import run_one
+
+TABLE = "'| Filename | Number of cells |\\n|---|---|\\n| x.tif | 7 |'"
+
+
+class Runner(unittest.TestCase):
+    def run_code(self, code, order="channels_last", timeout=120):
+        with tempfile.TemporaryDirectory() as tmp:
+            script = Path(tmp) / "script.py"
+            script.write_text(code, encoding="utf-8")
+            return run_one(script, DATA_DIR / "003003-10.tif", order, Path(tmp) / "out", timeout)
+
+    def test_display_without_import(self):
+        record = self.run_code("import pandas as pd\ndisplay(pd.DataFrame({'Number of cells': [7]}))")
+        self.assertEqual((record["count"], record["count_source"]), (7, "html"), record)
+
+    def test_table_on_last_line(self):
+        record = self.run_code(f"from IPython.display import Markdown\nMarkdown({TABLE})")
+        self.assertEqual((record["count"], record["count_source"]), (7, "markdown"), record)
+
+    def test_channel_orders(self):
+        for order, shape in (("channels_last", (501, 667, 4)), ("channels_first", (4, 501, 667))):
+            record = self.run_code(f"assert img.shape == {shape}\nassert filename == '003003-10.tif'", order)
+            self.assertEqual(record["status"], "ok", record)
+
+    def test_figures(self):
+        code = (
+            "%matplotlib inline\nimport matplotlib.pyplot as plt\n"
+            "plt.imshow(img[..., 0]); plt.show()\nplt.figure(); plt.plot([1, 2])"
+        )
+        record = self.run_code(code)
+        self.assertEqual((record["status"], record["n_figures"]), ("ok", 2), record)
+
+    def test_error(self):
+        record = self.run_code("print('Number of cells: 5')\n1 / 0")
+        self.assertEqual((record["status"], record["count"]), ("error", None), record)
+        self.assertIn("ZeroDivisionError", record["error"])
+
+    def test_timeout(self):
+        self.assertEqual(self.run_code("while True: pass", timeout=30)["status"], "timeout")
+
+    def test_api_keys_are_not_passed_on(self):
+        os.environ["FAKE_API_KEY"] = "secret"
+        try:
+            record = self.run_code("import os\nassert 'FAKE_API_KEY' not in os.environ")
+        finally:
+            del os.environ["FAKE_API_KEY"]
+        self.assertEqual(record["status"], "ok", record)
+
+
+if __name__ == "__main__":
+    unittest.main()
