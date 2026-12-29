@@ -7,11 +7,12 @@ platforms = [{ name = "cluster", platform = "linux-64", cuda = "13.0", glibc = "
 
 [dependencies]
 python = "3.12.*"
-# Needed by the "kernels" task: vLLM downloads its prebuilt kernels with pip
-pip = "*"
 
 [pypi-dependencies]
 vllm = ">=0.36,<0.37"
+# Needed by the "kernels" task. Keep it here, not in [dependencies]: the conda version
+# brings in a newer setuptools than vLLM allows
+pip = "*"
 
 # vLLM asks for llguidance 1.7+, but that has no ready-made build for glibc 2.28,
 # so pixi would try to compile it. 1.6.1 is the newest version that has one.
