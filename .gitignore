@@ -1,3 +1,9 @@
 # pixi environments
 .pixi/*
 !.pixi/config.toml
+
+# Secrets
+.env
+
+# Model files and caches (tens of GB)
+cache/

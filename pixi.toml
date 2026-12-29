@@ -1,13 +1,9 @@
 [workspace]
 name = "llm-local"
 channels = ["conda-forge"]
-platforms = ["linux-64"]
-
-# Tells pixi the machine has a CUDA 13 driver (yours is 580 / CUDA 13.0)
-[system-requirements]
-cuda = "13.0"
-# Matches the cluster, which has glibc 2.28
-libc = "2.28"
+# cuda: the cluster's driver is 580 / CUDA 13.0
+# glibc: matches the cluster. Do not raise it, or pixi may install packages that fail there
+platforms = [{ name = "cluster", platform = "linux-64", cuda = "13.0", glibc = "2.28" }]
 
 [dependencies]
 python = "3.12.*"
