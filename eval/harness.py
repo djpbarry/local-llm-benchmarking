@@ -8,12 +8,19 @@ are written to <workdir>/_out.
 
 import json
 import os
+import resource
 import sys
 import traceback
 from pathlib import Path
 
 
+GIB = 1024**3
+
+
 def main():
+    resource.setrlimit(resource.RLIMIT_AS, (16 * GIB, 16 * GIB))  # memory
+    resource.setrlimit(resource.RLIMIT_FSIZE, (GIB, GIB))  # size of any one file
+
     workdir, image_name, order = Path(sys.argv[1]).resolve(), sys.argv[2], sys.argv[3]
     os.chdir(workdir)
     out_dir = workdir / "_out"

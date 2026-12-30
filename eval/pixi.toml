@@ -23,5 +23,7 @@ PYTHONNOUSERSITE = "1"
 
 [tasks]
 data = "python fetch_data.py"
-test = { cmd = "python -m unittest -v test_counts test_runner", depends-on = ["data"] }
+test = { cmd = "python -m unittest -v test_counts test_generate test_runner", depends-on = ["data"] }
+generate = "python generate.py"
+evaluate = { cmd = "python evaluate.py", depends-on = ["data"] }
 baseline = { cmd = "python run_baseline.py", depends-on = ["data"] }

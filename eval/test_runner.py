@@ -1,6 +1,7 @@
 """Checks of the runner using small scripts written by us, not by a model."""
 
 import os
+import socket
 import tempfile
 import unittest
 from pathlib import Path
@@ -46,6 +47,42 @@ class Runner(unittest.TestCase):
 
     def test_timeout(self):
         self.assertEqual(self.run_code("while True: pass", timeout=30)["status"], "timeout")
+
+    def test_cannot_see_or_change_project_files(self):
+        here = Path(__file__).resolve().parent
+        secret = here / "results" / "sandbox_test_secret.txt"
+        secret.parent.mkdir(exist_ok=True)
+        secret.write_text("secret")
+        try:
+            record = self.run_code(
+                "import os\n"
+                f"assert not os.path.exists({str(secret)!r})\n"
+                f"assert not os.path.exists({str(Path.home())!r})\n"
+                "try:\n    open(os.path.join(os.sys.prefix, 'x'), 'w')\n"
+                "except OSError:\n    pass\n"
+                "else:\n    raise AssertionError('environment is writable')"
+            )
+            self.assertEqual(record["status"], "ok", record)
+            # A link to a real file must not be copied out as its contents
+            with tempfile.TemporaryDirectory() as tmp:
+                script = Path(tmp) / "script.py"
+                script.write_text(f"import os\nos.symlink({str(secret)!r}, '_out/link.txt')")
+                out = Path(tmp) / "out"
+                record = run_one(script, DATA_DIR / "003003-10.tif", "channels_last", out, 120)
+                self.assertEqual(record["status"], "ok", record)
+                self.assertFalse((out / "link.txt").exists())
+        finally:
+            secret.unlink()
+
+    def test_no_network(self):
+        with socket.create_server(("127.0.0.1", 0)) as server:
+            port = server.getsockname()[1]
+            socket.create_connection(("127.0.0.1", port), 5).close()  # reachable from outside
+            record = self.run_code(
+                f"import socket\nsocket.create_connection(('127.0.0.1', {port}), 5)"
+            )
+        self.assertEqual(record["status"], "error", record)
+        self.assertIn("refused", record["error"])
 
     def test_api_keys_are_not_passed_on(self):
         os.environ["FAKE_API_KEY"] = "secret"

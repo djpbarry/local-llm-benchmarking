@@ -13,14 +13,26 @@ Two parts to build:
 
 ## Current state
 
-- `pixi.toml` (supplied with this file) defines the vLLM environment and tasks. It has not yet been run on the cluster.
-- The evaluation code does not exist yet. It should extend scripts in an existing repo (see "Existing code").
+Last updated 30 December 2026.
 
-**Start here:** get `pixi run serve-test` working on the cluster, then build the evaluation.
+**Working on the cluster:** vLLM serves Qwen3.8 27B at full precision on the A100, and it answered a test request.
+
+**Written but not yet run on the cluster:** everything in `eval/` (see "Evaluation code").
+
+**Next steps, in order:**
+
+1. In `eval/`, run `pixi run test`, then `pixi run baseline`. The baseline should end with "MATCH: all 80...". Fix any failure before going further: these are the first real tests of the sandbox and runner.
+2. With the server running, run `pixi run generate --models qwen3.8-27b-bf16-low`, then `pixi run evaluate`.
+3. Try `qwen3.8-27b-bf16-xhigh`.
+4. Add accuracy scoring once the user has supplied manual counts.
+5. Commit both `pixi.lock` files from the cluster, so that later runs use the same package versions. Neither is in git yet.
+6. See "Not built yet" for the rest.
+
+The user runs all cluster commands and pastes back the output. They sync code with git: commit and push from the Windows PC, then pull on the cluster.
 
 ## The user's setup
 
-Confirmed from an interactive session on a GPU node, 29 December 2026:
+Everything runs on the cluster, not on the user's Windows PC. Confirmed from interactive sessions on a GPU node, 29 December 2026:
 
 | Item | Value |
 |---|---|
@@ -29,27 +41,28 @@ Confirmed from an interactive session on a GPU node, 29 December 2026:
 | Compiler | GCC 14.2.0, from a cluster module |
 | glibc | **2.28**, too old for some ready-made Python packages |
 | Internet | The GPU node can reach huggingface.co |
-| Home directory | 5GB quota, about 700MB free. **Never put environments, caches or models here** |
+| Scheduler | Slurm |
+| Project directory | `/nemo/stp/lm/working/barryd/hpc/projects/stps/lm/barryd/local-llm-benchmarking` |
+| Storage | 1.4TB free on `/nemo/stp`, but shared and 98% full |
+| Home directory | 5GB quota, about 700MB free. **Never put environments or models here**. `~/.cache` is a symlink to project storage, so caches there are fine |
 | `$SCRATCH` | Not set |
-| uv, Apptainer, Singularity | Not on the PATH |
+| Sandboxing | `/usr/bin/bwrap` is installed, and unprivileged user namespaces work |
+| Apptainer | Available as module `Apptainer/1.4.2`. Not needed so far |
+| uv | Not on the PATH |
 | Session | Many cluster Python modules and conda `base` were loaded |
 
 The user manages Python environments with **pixi**. Give pixi instructions, not conda, venv or uv.
 
 ### Ask the user for
 
-- The path to lab or project storage. Allow at least 100GB: about 9GB for the environment, 55GB for Qwen3.8 27B at full precision, plus other models.
-- Which job scheduler the cluster uses. Slurm is assumed, not confirmed.
-- Manual cell counts for the 10 test images. Nobody has supplied these yet, and accuracy cannot be scored without them.
-- API keys for the cloud baselines, if these are to be re-run. The user should put them in a `.env` file, not in the chat.
+- Manual cell counts for the 10 test images. The user has agreed to do these. Ask how they treated nuclei that touch each other or the image edge. Accuracy cannot be scored without them.
+- A check of the wording in `eval/prompts/corrected.md`.
+- API keys for the cloud baselines, if these are to be re-run. The user should put them in a `.env` file (ignored by git), not in the chat.
 
 ## Serving
 
 ```bash
-cd /path/to/lab/storage/llm-local          # folder containing pixi.toml
-module purge
-module load GCC/14.2.0                     # exact module name not confirmed
-export PIXI_CACHE_DIR=$PWD/cache/pixi      # must be an absolute path
+cd /nemo/stp/lm/working/barryd/hpc/projects/stps/lm/barryd/local-llm-benchmarking
 
 pixi install
 pixi run check         # should name the A100
@@ -58,28 +71,34 @@ pixi run serve-test    # Qwen/Qwen3-0.6B, proves that serving works
 pixi run serve         # Qwen/Qwen3.8-27B
 ```
 
+`PIXI_CACHE_DIR` does not need setting. Pixi's warning about its cache being on a network filesystem is harmless.
+
 Test from the same node with `curl http://127.0.0.1:8000/v1/models`. The API is OpenAI-compatible, at `http://127.0.0.1:8000/v1/chat/completions`.
 
 ### What has been tested
 
-On a Linux machine with no GPU:
+On the cluster, 29 December 2026, with vLLM 0.36.0, PyTorch 2.14.0 (CUDA 13.0) and `llguidance` 1.6.1:
 
-- The environment installed with vLLM 0.36.0, PyTorch 2.14.0 (CUDA 13.0) and Python 3.12, using pixi's glibc 2.28 setting. Nothing had to be compiled.
-- No program or library in the environment was found to need a glibc newer than 2.28.
-- vLLM's server modules imported with the pinned `llguidance` 1.6.1, which also accepted a simple JSON schema.
-- The options in the `serve` task exist in the vLLM 0.36.0 source.
+- `check`, `kernels`, `serve-test` and `serve` all work.
+- **Qwen3.8 27B at bfloat16:** the weights take 50.1GiB, leaving about 21.7GiB for context. That is 318,743 tokens, or 4.86 simultaneous requests at 65,536 tokens each.
+- **Start-up:** about 9 minutes for the first run, including a 96-second download and 173 seconds loading weights.
+- **Speed:** 478 tokens in 17 seconds for one request at low reasoning effort, so about 28 tokens per second. This is one measurement.
+- **First reply:** the code looked right, but comments in its usage example gave wrong component counts (4 and 2; both should be 3 by hand count). This is an example of a confident silent error.
 
-Not tested: running on a system that really has glibc 2.28 (the test machine has 2.39), or anything that needs a GPU, including starting a server, loading a model and memory use.
+Not tested: structured output, tool calls, long contexts, any other large model, or any 4-bit model.
 
 ### Known pitfalls
 
 - **glibc 2.28:** `llguidance` 1.7.x, which vLLM 0.36 asks for, has no ready-made build for the cluster's glibc, so pixi would try to compile it with Rust. `pixi.toml` therefore pins it to 1.6.1, which is outside vLLM's declared range. It is used for structured output, such as forcing replies to match a JSON schema. If that misbehaves, suspect this pin first.
-- **Keep `libc = "2.28"` in `pixi.toml`.** Raising it would let pixi install packages that fail on the cluster. Use the same setting for the evaluation environment. If a future upgrade starts compiling a package, look for an older version with a `manylinux_2_28` (or lower) wheel.
+- **Keep `glibc = "2.28"` in both `pixi.toml` files.** Raising it would let pixi install packages that fail on the cluster. If a future upgrade starts compiling a package, look for an older version with a `manylinux_2_28` (or lower) wheel.
+- **`pip` must stay under `[pypi-dependencies]`.** The `kernels` task needs it. The conda version brings in setuptools 84, but vLLM 0.36.0 needs a version below 81.
 - **Module leakage:** cluster modules can put other Python packages on the path. `pixi.toml` clears `PYTHONPATH`, but still run `module purge` first.
-- **Pixi warning:** newer versions report that `[system-requirements]` is deprecated. It still works in pixi 0.87.0.
+- **CUDA and glibc settings** are in the `platforms` entry of `pixi.toml`, replacing the deprecated `[system-requirements]` table.
+- **Pixi on the Windows PC** fails with a certificate error. To check that an environment resolves, unset `SSL_CERT_FILE` and use `pixi lock --tls-root-certs system` on a copy in a temporary folder. Do not turn certificate checks off.
 - **Wrong package:** `pixi` on PyPI is an unrelated project. Do not `pip install pixi`.
 - **Access:** keep `--host 127.0.0.1`. Other users on the same node can still reach the server, so add `--api-key` if that matters. Port 8000 may be in use on a shared node.
 - **Thinking:** Qwen3.8 defaults to its highest reasoning effort (`xhigh`), which can be slow. `reasoning_effort` (`low`, `medium`) and `enable_thinking: false` can be passed through `chat_template_kwargs`. Record the setting with every result.
+- **Sampling:** vLLM uses each model's own defaults unless told otherwise. For Qwen3.8 27B these are temperature 1.0, top-k 20 and top-p 0.95. `eval/config.toml` sets them explicitly.
 
 ## Models to test
 
@@ -97,7 +116,63 @@ Test each model in two forms:
 1. **Full precision**, or the highest that fits in 80GB, to see the model at its best.
 2. **4-bit**, because that is what would run at home. Choose a format that suits an A100, such as AWQ or GPTQ. NVFP4 builds target newer Blackwell GPUs.
 
+Estimated size of the weights, from parameter counts. Context needs extra memory. Only the first full-precision figure has been confirmed:
+
+| Model | Full precision | 4-bit |
+|---|---|---|
+| Qwen 27B | ~54GB, fits | ~14-17GB: very tight or too big for 16GB, should fit 24GB |
+| Gemma 31B | ~62GB, should fit | ~16-19GB: needs 24GB |
+| Qwen 35B-A3B | ~70GB (65GiB): tight on 80GB, but worth trying before 8-bit | ~18-21GB: 24GB, or 16GB plus system RAM |
+
 Quality should broadly carry over to a home PC if the same quantised files are used. Speed on an A100 will not.
+
+## Evaluation code
+
+In `eval/`, with its own pixi environment. Run these from `eval/`:
+
+| Command | What it does |
+|---|---|
+| `pixi run test` | Tests count extraction, reply handling, the runner and the sandbox |
+| `pixi run baseline` | Runs the 8 saved cloud responses and compares the counts with "Baseline results" |
+| `pixi run generate` | Requests replies from the models in `config.toml`. Options: `--models`, `--scenarios`, `--repeats` (default 5), `--force` |
+| `pixi run evaluate` | Runs every saved reply on all 10 images in both channel orders, and shows the counts beside the baselines |
+
+| File | Purpose |
+|---|---|
+| `config.toml` | Models and scenarios. `params` is added to each request |
+| `prompts/` | `specific.md` is the unchanged original; `corrected.md` is the new scenario |
+| `generate.py` | Saves the full reply, settings, token counts and timing as `responses/<scenario>__<model id>__<repeat>.json`, with the code in a matching `.py` |
+| `runner.py` | Runs each script in a sandbox with a timeout |
+| `harness.py` | Runs inside the sandbox. Behaves like a notebook cell and captures output, tables and figures |
+| `counts.py` | Finds the cell count in Markdown tables, HTML tables or, failing that, loose text |
+| `fetch_data.py` | Downloads the 10 images, pinned to one commit and checked by hash |
+
+Images go in `eval/data/` and outputs in `eval/results/`. Git ignores both.
+
+**Tested on the Windows PC:** the 13 tests in `test_counts.py` and `test_generate.py`, including a request to a stand-in server. The first version of the evaluation environment, whose dependencies have not changed since, resolved for the cluster.
+**Not tested:** the runner, harness and sandbox, the image download, and `generate` against the real server.
+
+Decisions to keep:
+
+- **Sandbox:** `bwrap` gives scripts no network, no API keys and no access to the user's files. The runner stops if `bwrap` is missing. Do not add an unsandboxed fallback.
+- **Links are not copied out of the sandbox**, because a script could point one at a private file.
+- **Channel order:** `corrected.md` says channels come last, so failing on channels-first data is not a fault there. Judge channel order only on `specific.md`, and keep crashes separate from silent wrong counts.
+- **Code choice:** the longest Python block in a reply is run. The number of blocks is recorded.
+- **Finish reason is recorded**, so replies cut off by the token limit can be spotted.
+- **Timing:** requests are sent 4 at a time, so saved times are not single-user speed.
+
+### Not built yet
+
+- Accuracy scoring against manual counts
+- Contact sheet of overlays for a person to check
+- Checks that replies follow the instructions, and a summary of consistency across repeats
+- Anthropic support in `generate.py`. Mistral and DeepSeek use OpenAI-compatible APIs but are not configured or tested
+- A way to add tasks other than cell counting, and the harder tasks themselves
+- Serving tasks for other models and 4-bit versions
+- Slurm batch scripts
+- The final report
+
+The saved cloud baselines have one reply each, with only the code kept. A fair comparison needs them re-run with the same number of repeats.
 
 ## Existing code
 
@@ -114,7 +189,7 @@ Relevant files:
 - `Data/idr0028/003003-10.tif` to `003003-19.tif`: 10 images, each `(501, 667, 4)`, channels last. Channels are Hoechst, tubulin, actin, YAP/TAZ
 - `Scripts/Jupyter/`: includes batch and 3D exercises with solutions, useful for harder tasks
 
-Limitations to deal with:
+Limitations of those scripts, which `eval/` replaces rather than edits:
 
 - `fetch_responses.py` only knows the Anthropic, Mistral and DeepSeek URLs. Local models need a configurable base URL and no compulsory API key.
 - Its request timeout is 180 seconds, which may be too short for a reasoning model.
@@ -146,6 +221,8 @@ What this showed:
 - **Channel order is a good robustness test.** With channels first, Codestral gave wrong counts silently and Mistral Small 4 crashed. The Claude and DeepSeek scripts gave the same counts either way.
 
 ## What to build
+
+This is the original specification. See "Not built yet" for what remains.
 
 ### 1. Local model support
 
