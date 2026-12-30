@@ -143,7 +143,7 @@ In `eval/`, with its own pixi environment. Run these from `eval/`:
 | File | Purpose |
 |---|---|
 | `config.toml` | Models and scenarios. `params` is added to each request |
-| `prompts/` | `specific.md` is the unchanged original; `corrected.md` is the new scenario |
+| `prompts/` | `specific.md` is the unchanged original. `clarified.md` differs only in clearly asking for a count. `corrected.md` also gives the array shape, channel order and what the nuclei look like |
 | `generate.py` | Saves the full reply, settings, token counts and timing as `responses/<scenario>__<model id>__<repeat>.json`, with the code in a matching `.py` |
 | `runner.py` | Runs each script in a sandbox with a timeout |
 | `harness.py` | Runs inside the sandbox. Behaves like a notebook cell and captures output, tables and figures |
@@ -164,7 +164,7 @@ Decisions to keep:
 
 - **Sandbox:** `bwrap` gives scripts no network, no API keys and no access to the user's files. The runner stops if `bwrap` is missing. Do not add an unsandboxed fallback.
 - **Links are not copied out of the sandbox**, because a script could point one at a private file.
-- **Channel order:** `corrected.md` says channels come last, so failing on channels-first data is not a fault there. Judge channel order only on `specific.md`, and keep crashes separate from silent wrong counts.
+- **Channel order:** `corrected.md` says channels come last, so failing on channels-first data is not a fault there. Judge channel order only on `specific.md` and `clarified.md`, and keep crashes separate from silent wrong counts.
 - **Code choice:** the longest Python block in a reply is run. The number of blocks is recorded.
 - **Finish reason is recorded**, so replies cut off by the token limit can be spotted.
 - **Timing:** requests are sent 4 at a time, so saved times are not single-user speed.

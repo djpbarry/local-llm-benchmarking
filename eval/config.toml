@@ -38,5 +38,9 @@ name = "specific"      # the original prompt, unchanged
 prompt_file = "prompts/specific.md"
 
 [[scenarios]]
+name = "clarified"     # as specific, but clearly asks for a count
+prompt_file = "prompts/clarified.md"
+
+[[scenarios]]
 name = "corrected"     # states the array shape and what the nuclei look like
 prompt_file = "prompts/corrected.md"
