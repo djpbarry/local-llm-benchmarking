@@ -12,3 +12,6 @@ cache/
 eval/data/
 eval/results/
 __pycache__/
+
+# Editor settings
+.idea/

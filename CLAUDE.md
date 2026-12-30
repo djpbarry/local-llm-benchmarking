@@ -169,6 +169,18 @@ Decisions to keep:
 - **Finish reason is recorded**, so replies cut off by the token limit can be spotted.
 - **Timing:** requests are sent 4 at a time, so saved times are not single-user speed.
 
+### Possible change: one pixi workspace
+
+Investigated 30 December 2026, **not done**. `serve` and `eval` could be two environments in the root `pixi.toml`, sharing one `pixi.lock`. The user has not decided whether to do this, so ask first.
+
+- **Keep two environments either way.** Generated code should not run beside vLLM, and a vLLM upgrade should not change the scikit-image or NumPy versions behind the results.
+- **Tested:** a combined version resolved in a temporary folder on the Windows PC, with the same packages as the two current lock files except for newer `anyio` and `typer`. It has not been installed, and no tasks were run from it.
+- **How:** list two platforms under `[workspace]`, one with `cuda` and one without, both with `glibc = "2.28"`. Give each feature its own platform, dependencies, activation settings and tasks. Keep the `llguidance` override in the `serve` feature. Set `no-default-feature = true` on both environments, and do not put them in a shared solve group.
+- **Evaluation tasks** would need `cwd = "eval"`, and would run from the project root. The Python scripts should not need changes.
+- **Drawback:** `pixi update` would update both environments unless given `-e serve` or `-e eval`.
+- **Afterwards:** delete `eval/pixi.toml` and `eval/pixi.lock`, update the commands in this file, reinstall on the cluster, and re-run `check`, `serve-test`, `test` and `baseline`. `kernels` may need repeating.
+- **Timing:** best done before generating replies, so that all results come from one setup.
+
 ### Not built yet
 
 - Accuracy scoring against manual counts
