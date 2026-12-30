@@ -53,7 +53,14 @@ def main():
 
     plt.show = save_figures
 
+    tracebacks = []
+
     class Shell(InteractiveShell):
+        # Keep the traceback as a notebook would show it, for retry.py
+        def _showtraceback(self, etype, evalue, stb):
+            tracebacks.append(self.InteractiveTB.stb2text(stb))
+            super()._showtraceback(etype, evalue, stb)
+
         # Let "%matplotlib inline" run without changing the backend
         def enable_gui(self, gui=None):
             pass
@@ -87,6 +94,7 @@ def main():
         json.dumps(
             {
                 "error": f"{type(error).__name__}: {error}" if error else None,
+                "traceback": tracebacks[-1] if error and tracebacks else None,
                 "figure_error": figure_error,
                 "stdout": captured.stdout,
                 "stderr": captured.stderr,

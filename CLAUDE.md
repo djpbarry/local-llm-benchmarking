@@ -24,13 +24,13 @@ Last updated 30 December 2026.
 
 - The 15 `xhigh` replies are generated, in git and evaluated.
 
-**Not yet run on the cluster:** the contact sheet, the filename check and the error list in `evaluate`.
+**Not yet run on the cluster:** the retry step, the contact sheet, and the filename check and error list in `evaluate`.
 
 Both `pixi.lock` files, made on the cluster, are in git, so later runs use the same package versions.
 
 **Next steps, in order:**
 
-1. Pull the latest code, run `pixi run test`, then re-run `evaluate` to get the filename check and error messages.
+1. Pull the latest code and run `pixi run test` (31 tests). With the server running, run `pixi run retry`, then `pixi run evaluate`. Compare low effort plus a retry with `xhigh`.
 2. Run `pixi run sheet`, and have the user judge the overlays.
 3. Add accuracy scoring once the user has supplied manual counts.
 4. See "Not built yet" for the rest.
@@ -142,7 +142,8 @@ In `eval/`, with its own pixi environment. Run these from `eval/`:
 | `pixi run test` | Tests count extraction, reply handling, the runner and the sandbox |
 | `pixi run baseline` | Runs the 8 saved cloud responses and compares the counts with "Baseline results" |
 | `pixi run generate` | Requests replies from the models in `config.toml`. Options: `--models`, `--scenarios`, `--repeats` (default 5), `--force` |
-| `pixi run evaluate` | Runs every saved reply on all 10 images in both channel orders. Shows the counts beside the baselines, whether each table names the right file, and the error messages |
+| `pixi run retry` | Runs each reply on image 10, and sends any error back to the model for one more try. Needs the model server. Options: `--models`, `--scenarios`, `--force` |
+| `pixi run evaluate` | Runs every saved reply on all 10 images in both channel orders. Shows the counts beside the baselines, whether each table names the right file, the error messages, and how many scripts ran before and after a retry |
 | `pixi run sheet` | Puts the overlays in `results/contact_sheet.html`, for a person to judge. Shows images 10 and 16 unless given `--images 10 13` or `--images all` |
 
 | File | Purpose |
@@ -150,6 +151,7 @@ In `eval/`, with its own pixi environment. Run these from `eval/`:
 | `config.toml` | Models and scenarios. `params` is added to each request |
 | `prompts/` | `specific.md` is the unchanged original. `clarified.md` differs only in clearly asking for a count. `corrected.md` also gives the array shape, channel order and what the nuclei look like |
 | `generate.py` | Saves the full reply, settings, token counts and timing as `responses/<scenario>__<model id>__<repeat>.json`, with the code in a matching `.py` |
+| `retry.py`, `prompts/retry.md` | Saves second tries as `responses/<name>__retry.json` and `.py`, with the error that was sent |
 | `runner.py` | Runs each script in a sandbox with a timeout |
 | `harness.py` | Runs inside the sandbox. Behaves like a notebook cell and captures output, tables and figures |
 | `counts.py` | Finds the cell count in Markdown tables, HTML tables or, failing that, loose text |
@@ -166,7 +168,7 @@ Images go in `eval/data/` and outputs in `eval/results/`. Git ignores both.
 
 - `generate` and `evaluate`: 15 replies collected with no failed requests, and all 300 runs finished.
 
-**Tested only on the Windows PC, with made-up data:** the contact sheet, the filename check and the error list.
+**Tested only on the Windows PC, with made-up data:** the retry step (with a stand-in server), the contact sheet, the filename check and the error list. Capturing the traceback in `harness.py` has not been run anywhere yet; `test_runner` covers it.
 
 Decisions to keep:
 
@@ -176,6 +178,9 @@ Decisions to keep:
 - **Code choice:** the longest Python block in a reply is run. The number of blocks is recorded.
 - **Finish reason is recorded**, so replies cut off by the token limit can be spotted.
 - **Timing:** requests are sent 4 at a time, so saved times are not single-user speed.
+- **Retries:** one retry per reply, with the original settings and seed. The model sees its visible reply and the traceback, but not its earlier reasoning. The project and environment paths are removed from the traceback.
+- **Only errors on image 10, channels last, trigger a retry.** Silent wrong counts do not, because a user would get no error. Report those separately.
+- **`generate --force` deletes the retry** of any reply it replaces.
 
 ### Possible change: one pixi workspace
 
@@ -194,7 +199,6 @@ Investigated 30 December 2026, **not done**. `serve` and `eval` could be two env
 - Accuracy scoring against manual counts
 - Checks that replies follow the instructions, apart from the filename, and a summary of consistency across repeats
 - Anthropic support in `generate.py`. Mistral and DeepSeek use OpenAI-compatible APIs but are not configured or tested
-- A "run it, send back the error, try once more" step, which is closer to how a local model would be used
 - A way to add tasks other than cell counting, and the harder tasks themselves
 - Serving tasks for other models and 4-bit versions
 - Slurm batch scripts

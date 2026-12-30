@@ -44,6 +44,12 @@ class Runner(unittest.TestCase):
         record = self.run_code("print('Number of cells: 5')\n1 / 0")
         self.assertEqual((record["status"], record["count"]), ("error", None), record)
         self.assertIn("ZeroDivisionError", record["error"])
+        self.assertIn("1 / 0", record["traceback"])  # the line at fault
+
+    def test_syntax_error(self):
+        record = self.run_code("x = (")
+        self.assertEqual(record["status"], "error", record)
+        self.assertIn("SyntaxError", record["traceback"])
 
     def test_timeout(self):
         self.assertEqual(self.run_code("while True: pass", timeout=30)["status"], "timeout")

@@ -2,9 +2,10 @@
 
 import json
 import re
+from statistics import mean
 
 from fetch_data import BLOBS, DATA_DIR
-from generate import RESPONSES_DIR
+from generate import RESPONSES_DIR, RETRY_SUFFIX
 from runner import HERE, run_all
 
 
@@ -42,7 +43,36 @@ def print_rows(records, names, stems):
         # Results saved before this check was added have no "filename_ok"
         checks = [r["filename_ok"] for r in last if r.get("filename_ok") is not None]
         named = f"{sum(checks)}/{len(checks)}" if checks else "-"
-        print(f"{name:<45}{counts}{same:>7}{silent:>8}{named:>8}")
+        print(f"{name:<46}{counts}{same:>7}{silent:>8}{named:>8}")
+
+
+def retry_summary(replies, records):
+    """Rows of (model, scenario, replies, ran first time, ran after retry, tokens, tokens).
+
+    "Ran" means a count for every channels-last image. It says nothing about
+    whether the counts are right. Tokens are the mean generated per reply,
+    without and with the retries.
+    """
+    by_reply = {}
+    for r in records:
+        if r["order"] == "channels_last":
+            by_reply.setdefault(r["response"], []).append(r["count"] is not None)
+    ran = {name: all(counts) for name, counts in by_reply.items()}
+    tokens = {r["name"]: (r["usage"] or {}).get("completion_tokens", 0) for r in replies}
+    groups = {}
+    for reply in replies:
+        if not reply["name"].endswith(RETRY_SUFFIX):
+            groups.setdefault((reply["model_id"], reply["scenario"]), []).append(reply["name"])
+    return [
+        (
+            model, scenario, len(names),
+            sum(ran.get(n, False) for n in names),
+            sum(ran.get(n, False) or ran.get(n + RETRY_SUFFIX, False) for n in names),
+            round(mean(tokens[n] for n in names)),
+            round(mean(tokens[n] + tokens.get(n + RETRY_SUFFIX, 0) for n in names)),
+        )
+        for (model, scenario), names in sorted(groups.items())
+    ]
 
 
 def main():
@@ -62,13 +92,19 @@ def main():
     print("10 counts were unchanged, 'silent' how many changed or vanished without an error.")
     print("The corrected prompt says channels are last, so do not hold those two against it.")
     print("'file' is how many successful channels-last runs put the right filename in the table.\n")
-    print(f"{'reply':<45}" + "".join(f"{s[-2:]:>8}" for s in stems) + f"{'same':>7}{'silent':>8}{'file':>8}")
+    print(f"{'reply':<46}" + "".join(f"{s[-2:]:>8}" for s in stems) + f"{'same':>7}{'silent':>8}{'file':>8}")
     print_rows(records, with_code, stems)
     baseline = results / "baseline" / "runs.jsonl"
     if baseline.exists():
         print("\nCloud baselines (one reply each, NOT ground truth)")
         old = [json.loads(line) for line in baseline.read_text().splitlines()]
         print_rows(old, list(dict.fromkeys(r["response"] for r in old)), stems)
+
+    print("\nScripts that ran on all 10 channels-last images, before and after one retry with the")
+    print("error message, and mean tokens per reply. A script that ran can still be badly wrong.\n")
+    print(f"{'model':<28}{'prompt':<12}{'replies':>8}{'first':>7}{'retry':>7}{'tokens':>9}{'+retry':>9}")
+    for model, scenario, n, first, after, before_tokens, all_tokens in retry_summary(replies, records):
+        print(f"{model:<28}{scenario:<12}{n:>8}{first:>7}{after:>7}{before_tokens:>9}{all_tokens:>9}")
 
     problems = error_summary(records)
     if problems:

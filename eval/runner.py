@@ -111,6 +111,7 @@ def run_one(response, image, order, out_dir, timeout):
         output = json.loads(output_file.read_text(encoding="utf-8"))
         record["status"] = "error" if output["error"] else "ok"
         record["error"] = output["error"]
+        record["traceback"] = output["traceback"]
         record["figure_error"] = output["figure_error"]
         record["n_figures"] = output["n_figures"]
         if record["status"] == "ok":

@@ -20,6 +20,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 RESPONSES_DIR = HERE / "responses"
+RETRY_SUFFIX = "__retry"  # added to the name of a second try, made by retry.py
 FENCE = re.compile(r"^[ \t]*```([^\n`]*)\n(.*?)^[ \t]*```[ \t]*$", re.M | re.S)
 
 
@@ -52,15 +53,8 @@ def post_json(url, body, api_key, timeout):
         raise RuntimeError(f"HTTP {exc.code}: {detail}") from None
 
 
-def request_reply(model, scenario, repeat):
-    prompt = (HERE / scenario["prompt_file"]).read_text(encoding="utf-8").strip()
-    body = {
-        "model": model["model"],
-        "messages": [{"role": "user", "content": prompt}],
-        **model.get("params", {}),
-    }
-    if model.get("seeded"):
-        body["seed"] = repeat
+def ask(model, body):
+    """Send one request and return the reply with its settings and timing."""
     api_key = None
     if "api_key_env" in model:
         api_key = os.environ.get(model["api_key_env"])
@@ -77,8 +71,6 @@ def request_reply(model, scenario, repeat):
     text = choice["message"].get("content") or ""
     code, n_blocks = extract_code(text)
     return {
-        "scenario": scenario["name"], "model_id": model["id"], "repeat": repeat,
-        "quantisation": model["quantisation"], "reasoning": model["reasoning"],
         "started": started,
         # Requests share the GPU, so this is not single-user speed
         "seconds": seconds, "concurrency": model["concurrency"],
@@ -89,15 +81,62 @@ def request_reply(model, scenario, repeat):
     }
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--models", nargs="+", help="model ids from config.toml (default: all)")
-    parser.add_argument("--scenarios", nargs="+", help="scenario names (default: all)")
-    parser.add_argument("--repeats", type=int, default=5)
-    parser.add_argument("--force", action="store_true", help="replace existing replies")
-    args = parser.parse_args()
+def request_reply(model, scenario, repeat):
+    prompt = (HERE / scenario["prompt_file"]).read_text(encoding="utf-8").strip()
+    body = {
+        "model": model["model"],
+        "messages": [{"role": "user", "content": prompt}],
+        **model.get("params", {}),
+    }
+    if model.get("seeded"):
+        body["seed"] = repeat
+    return {
+        "scenario": scenario["name"], "model_id": model["id"], "repeat": repeat,
+        "quantisation": model["quantisation"], "reasoning": model["reasoning"],
+    } | ask(model, body)
 
-    config = tomllib.loads((HERE / "config.toml").read_text(encoding="utf-8"))
+
+def save_reply(name, record):
+    # A retry of an earlier reply with this name no longer belongs to it
+    for old in (f"{name}.py", f"{name}{RETRY_SUFFIX}.py", f"{name}{RETRY_SUFFIX}.json"):
+        (RESPONSES_DIR / old).unlink(missing_ok=True)
+    if record["code"]:
+        (RESPONSES_DIR / f"{name}.py").write_text(record["code"] + "\n", encoding="utf-8")
+    (RESPONSES_DIR / f"{name}.json").write_text(
+        json.dumps(record, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
+
+
+def request_all(model, jobs):
+    """Run (name, function returning a record) jobs. Return how many failed."""
+    print(f"{model['id']}: {len(jobs)} replies to request", flush=True)
+
+    def work(job):
+        name, get_record = job
+        try:
+            record = get_record()
+        except Exception as exc:  # noqa: BLE001 - report and continue
+            print(f"  {name}: FAILED ({exc})", flush=True)
+            return False
+        save_reply(name, record)
+        tokens = (record["usage"] or {}).get("completion_tokens")
+        note = "" if record["code"] else ", NO CODE FOUND"
+        print(
+            f"  {name}: {tokens} tokens, {record['seconds']}s, "
+            f"finish: {record['finish_reason']}{note}", flush=True,
+        )
+        return True
+
+    with ThreadPoolExecutor(model["concurrency"]) as pool:
+        return sum(not ok for ok in pool.map(work, jobs))
+
+
+def load_config():
+    return tomllib.loads((HERE / "config.toml").read_text(encoding="utf-8"))
+
+
+def check_names(parser, args, config):
+    """Stop if --models or --scenarios names something not in config.toml."""
     for wanted, items, key in (
         (args.models, config["models"], "id"),
         (args.scenarios, config["scenarios"], "name"),
@@ -105,6 +144,19 @@ def main():
         unknown = set(wanted or []) - {item[key] for item in items}
         if unknown:
             parser.error(f"not in config.toml: {', '.join(sorted(unknown))}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--models", nargs="+", help="model ids from config.toml (default: all)")
+    parser.add_argument("--scenarios", nargs="+", help="scenario names (default: all)")
+    parser.add_argument("--repeats", type=int, default=5)
+    parser.add_argument(
+        "--force", action="store_true", help="replace existing replies and delete their retries"
+    )
+    args = parser.parse_args()
+    config = load_config()
+    check_names(parser, args, config)
 
     RESPONSES_DIR.mkdir(exist_ok=True)
     failures = 0
@@ -118,33 +170,11 @@ def main():
             for repeat in range(1, args.repeats + 1):
                 name = f"{scenario['name']}__{model['id']}__{repeat:02d}"
                 if args.force or not (RESPONSES_DIR / f"{name}.json").exists():
-                    jobs.append((name, scenario, repeat))
-        print(f"{model['id']}: {len(jobs)} replies to request", flush=True)
-
-        def work(job):
-            name, scenario, repeat = job
-            try:
-                record = request_reply(model, scenario, repeat)
-            except Exception as exc:  # noqa: BLE001 - report and continue
-                print(f"  {name}: FAILED ({exc})", flush=True)
-                return False
-            code_path = RESPONSES_DIR / f"{name}.py"
-            code_path.unlink(missing_ok=True)
-            if record["code"]:
-                code_path.write_text(record["code"] + "\n", encoding="utf-8")
-            (RESPONSES_DIR / f"{name}.json").write_text(
-                json.dumps(record, indent=2, ensure_ascii=False), encoding="utf-8"
-            )
-            tokens = (record["usage"] or {}).get("completion_tokens")
-            note = "" if record["code"] else ", NO CODE FOUND"
-            print(
-                f"  {name}: {tokens} tokens, {record['seconds']}s, "
-                f"finish: {record['finish_reason']}{note}", flush=True,
-            )
-            return True
-
-        with ThreadPoolExecutor(model["concurrency"]) as pool:
-            failures += sum(not ok for ok in pool.map(work, jobs))
+                    jobs.append((
+                        name,
+                        lambda m=model, s=scenario, r=repeat: request_reply(m, s, r),
+                    ))
+        failures += request_all(model, jobs)
     if failures:
         raise SystemExit(f"{failures} requests failed; run again to retry them")
 
