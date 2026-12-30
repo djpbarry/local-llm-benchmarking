@@ -15,24 +15,24 @@ Two parts to build:
 
 Last updated 30 December 2026.
 
+**Paused by the user on 30 December 2026.** No work is half-finished. It is not known whether the vLLM server was stopped, so check before starting another.
+
 **Working on the cluster:**
 
-- vLLM serves Qwen3.8 27B at full precision on the A100, and it answered a test request.
-- In `eval/`, `pixi run test` passed all 22 tests, and `pixi run baseline` matched all 80 channels-last counts.
+- vLLM serves Qwen3.8 27B at full precision on the A100.
+- All 31 evaluation tests pass, and `baseline` matches all 80 channels-last counts.
+- `generate`, `retry` and `evaluate` work. There are 38 Qwen replies in git: 15 at low effort, 15 at `xhigh` and 8 retries. All have been evaluated.
+- `sheet` works. The user has opened the contact sheet and looked at image 10.
 
-- `generate` and `evaluate` work with Qwen3.8 27B at low reasoning effort (see "Local model results").
-
-- The 15 `xhigh` replies are generated, in git and evaluated.
-
-**Not yet run on the cluster:** the retry step, the contact sheet, and the filename check and error list in `evaluate`.
+**Main finding so far:** `xhigh` effort plus one retry gives 14 of 15 working scripts with plausible counts, for about 8 times the tokens of low effort. Low effort stays at 10 of 15 plausible, plus 2 that silently use the wrong channel. This is one model on one task, and accuracy has not been measured. See "Local model results".
 
 Both `pixi.lock` files, made on the cluster, are in git, so later runs use the same package versions.
 
-**Next steps, in order:**
+**Next steps:**
 
-1. Pull the latest code and run `pixi run test` (31 tests). With the server running, run `pixi run retry`, then `pixi run evaluate`. Compare low effort plus a retry with `xhigh`.
-2. Run `pixi run sheet`, and have the user judge the overlays.
-3. Add accuracy scoring once the user has supplied manual counts.
+1. Get the user's manual counts, then add accuracy scoring. This is the most useful missing piece. If time is short, start with image 16, and count without looking at the contact sheet, which shows the models' counts. The user has now seen the sheet, at least for image 10.
+2. Have the user judge the other overlays in the contact sheet, especially image 16.
+3. Ask whether to build the function lookup tool and add `medium` effort. See "Proposed next experiments".
 4. See "Not built yet" for the rest.
 
 The user runs all cluster commands and pastes back the output. They sync code with git: commit and push from the Windows PC, then pull on the cluster.
@@ -139,7 +139,7 @@ In `eval/`, with its own pixi environment. Run these from `eval/`:
 
 | Command | What it does |
 |---|---|
-| `pixi run test` | Tests count extraction, reply handling, the runner and the sandbox |
+| `pixi run test` | Runs the 31 tests |
 | `pixi run baseline` | Runs the 8 saved cloud responses and compares the counts with "Baseline results" |
 | `pixi run generate` | Requests replies from the models in `config.toml`. Options: `--models`, `--scenarios`, `--repeats` (default 5), `--force` |
 | `pixi run retry` | Runs each reply on image 10, and sends any error back to the model for one more try. Needs the model server. Options: `--models`, `--scenarios`, `--force` |
@@ -163,12 +163,13 @@ Images go in `eval/data/` and outputs in `eval/results/`. Git ignores both.
 **Tested on the cluster, 30 December 2026:**
 
 - The environment installs and the 10 images download.
-- `test`: all 22 tests passed in 73 seconds. They cover count extraction, reply handling (using a stand-in server), the runner and the sandbox.
+- `test`: all 31 tests passed in 58 seconds. They cover count extraction, reply handling and retries (using a stand-in server), reports, the runner and the sandbox.
 - `baseline`: all 160 runs finished (8 scripts, 10 images, 2 channel orders), 2 at a time. All 80 channels-last counts matched "Baseline results", and every count came from a table, not loose text.
+- `generate` and `retry`: all 30 replies and 8 retries were collected.
+- `evaluate`: ran all 38 replies, and every count came from a table.
+- `sheet`: the user opened the page made from the real results.
 
-- `generate` and `evaluate`: 15 replies collected with no failed requests, and all 300 runs finished.
-
-**Tested only on the Windows PC, with made-up data:** the retry step (with a stand-in server), the contact sheet, the filename check and the error list. Capturing the traceback in `harness.py` has not been run anywhere yet; `test_runner` covers it.
+**On the Windows PC**, only `test_counts`, `test_generate` and `test_retry` run without extra packages. The user declined an install of scikit-image and other packages there, so test the rest on the cluster.
 
 Decisions to keep:
 
@@ -192,7 +193,15 @@ Investigated 30 December 2026, **not done**. `serve` and `eval` could be two env
 - **Evaluation tasks** would need `cwd = "eval"`, and would run from the project root. The Python scripts should not need changes.
 - **Drawback:** `pixi update` would update both environments unless given `-e serve` or `-e eval`.
 - **Afterwards:** delete `eval/pixi.toml` and `eval/pixi.lock`, update the commands in this file, reinstall on the cluster, and re-run `check`, `serve-test`, `test` and `baseline`. `kernels` may need repeating.
-- **Timing:** best done before generating replies, so that all results come from one setup.
+- **Timing:** Qwen replies have now been collected with the current setup. If this is done later, re-run `evaluate` and check that the counts do not change.
+
+### Proposed next experiments
+
+Suggested 30 December 2026, **not agreed or built**. The user paused before deciding.
+
+- **Function lookup tool:** let the model ask for the real signature and documentation of a function in the installed libraries, or be told that it does not exist. No internet is needed. 7 of the 8 first-try crashes were wrong function names or misused `label()` calls. The server already has tool calls turned on, but they have not been tested. Run lookups in the sandbox or the `eval` environment, never in vLLM's. Report the results separately, because the cloud baselines had no tools.
+- **`medium` effort:** needs only a new entry in `config.toml`, copied from the `low` one with `reasoning_effort = "medium"`, and a new `id`. It might give most of the reliability of `xhigh` for fewer tokens.
+- **Up to three retries:** `retry.py` allows one. Two of the four scripts that still fail have a second error that the first one hid.
 
 ### Not built yet
 
@@ -204,7 +213,7 @@ Investigated 30 December 2026, **not done**. `serve` and `eval` could be two env
 - Slurm batch scripts
 - The final report
 
-The saved cloud baselines have one reply each, with only the code kept. A fair comparison needs them re-run with the same number of repeats.
+The saved cloud baselines have one reply each, with only the code kept. They were collected with no web search or other tools, and no reasoning level set. A fair comparison needs them re-run with the same number of repeats.
 
 ## Existing code
 
@@ -262,6 +271,18 @@ What this showed:
 
 ## Local model results
 
+### User's check of image 10
+
+30 December 2026, from looking at the contact sheet: **22-24 is a reasonable count for image 10**, and anything significantly higher is probably a segmentation error. This is a judgement made after seeing the models' counts, not a manual count, and it covers image 10 only.
+
+Channels-last counts for image 10, including retries:
+
+- **Cloud baselines:** 7 of 8 are within 22-24. Mistral Large 4 gave 3.
+- **Qwen, low effort:** 8 of the 12 scripts that ran are within it. The others are `corrected` 02 (25), `corrected` 01 (18), and `clarified` 03 and 04 (3, wrong channel).
+- **Qwen, `xhigh`:** 12 of the 14 that ran are within it. The others are the retries of `corrected` 03 and `specific` 01 (both 25).
+- **The three scripts that gave 25 all gave 40 on image 16**, the highest there. None of them removes small objects, and all treat pixels that touch only at a corner as separate objects, so they may be counting specks or fragments. This has not been checked on the overlays.
+- `corrected` 01 at low effort is called "plausible" below, but 18 is under this range.
+
 ### Qwen3.8 27B, full precision, low reasoning effort
 
 30 December 2026. Five replies per prompt, so these are early signs only. Replies are in `eval/responses/`. Channels-last images:
@@ -274,7 +295,7 @@ What this showed:
 
 "Plausible" means close to the cloud baselines, **not accurate**. On image 16, these scripts range from 22 to 40.
 
-The causes below come from reading the code, not from the error messages:
+The causes of the crashes are confirmed by the error messages. The rest come from reading the code:
 
 - **Failed:** `clarified` 01 and 05 call scikit-image functions that do not exist (`measure.centroid_of_label`, `measure.centroids`), only to draw the overlay. `corrected` 05 indexes the distance image wrongly in a watershed.
 - **Badly wrong:** `clarified` 03 and 04 use `img[0]` as the nuclear channel. Both replies state the assumption, but the code does not check it.
@@ -293,7 +314,7 @@ The causes below come from reading the code, not from the error messages:
 | `clarified` | 5 | 0 | 0 |
 | `corrected` | 3 | 0 | 2 (03, 05) |
 
-"Plausible" again means close to the cloud baselines, **not accurate**. On image 16, these scripts range from 24 to 37. Causes come from reading the code and checking calls against the source of scikit-image 0.26.0 and SciPy 1.18.1, not from the error messages.
+"Plausible" again means close to the cloud baselines, **not accurate**. On image 16, these scripts range from 24 to 37. The error messages confirm the causes below.
 
 - **Failures are all wrong library calls**, and all stop the script before it counts anything:
   - `specific` 01: `threshold_otsu` imported from `scipy.ndimage.measurements`
@@ -304,6 +325,23 @@ The causes below come from reading the code, not from the error messages:
 - **Channel order is much better.** All 10 `specific` and `clarified` scripts check the array shape. The 7 that run gave the same counts in both orders on all 10 images, against 1 of 10 at low effort. There were no silent channel mix-ups.
 - **Overlays to check:** `specific` 03 probably tints the whole image, `clarified` 05 probably draws nuclei near-white instead of green, and `clarified` 02 shows only the nuclear channel.
 - **Cost:** median 14,761 tokens and 538 seconds per reply, against 1,676 tokens and 60 seconds at low effort. The range was 8,891-29,728 tokens. All replies finished normally. Speed was about 27 tokens per second per request.
+
+### Qwen3.8 27B, one retry with the error message
+
+30 December 2026. All 8 failed scripts were sent back once, then run on the cluster with `evaluate`.
+
+| Effort | Ran first time | Ran after a retry | Mean tokens per reply, with retries |
+|---|---|---|---|
+| Low | 12 of 15 (2 badly wrong) | 12 of 15 (2 badly wrong) | 2,032 |
+| `xhigh` | 10 of 15 | 14 of 15 (none badly wrong) | 16,558 |
+
+- **Low effort fixed 0 of 3.** `clarified` 01 and 05 replaced one function that does not exist with another (`measure.centroids_of_label`, `measure.center_of_mass`). `corrected` 05 fixed the reported error, but the next step adds a 3-value colour to 4-channel pixels, which fails.
+- **`xhigh` fixed 4 of 5**, all with plausible counts. `corrected` 05 fixed `connectivity=8` but kept `labels, n = label(mask)`, which fails next.
+- **Two of the four remaining failures are second errors that the first one hid**, so another retry might fix them.
+- **Channel order:** after retries, all 10 `xhigh` scripts for `specific` and `clarified` gave the same counts in both orders on every image. Five of the 8 cloud baselines did, with one reply each.
+- **Filename check:** right for every script that ran, except `clarified` 04 at low effort (0 of 10), which replaces `filename` with "sample.tif".
+- **Image 16** now ranges from 24 to 40 at `xhigh`. The gap comes from how small objects are treated, so manual counts are needed to judge it.
+- **`xhigh` retries were short:** 1,336-6,263 tokens, taking 49-225 seconds.
 
 ## What to build
 
