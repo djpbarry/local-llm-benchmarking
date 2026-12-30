@@ -15,7 +15,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from counts import extract_count
+from counts import extract_count, filename_in_table
 
 HERE = Path(__file__).resolve().parent
 ORDERS = ("channels_last", "channels_first")
@@ -116,6 +116,9 @@ def run_one(response, image, order, out_dir, timeout):
         if record["status"] == "ok":
             record["count"], record["count_source"] = extract_count(
                 output["stdout"], output["displays"]
+            )
+            record["filename_ok"] = filename_in_table(
+                output["stdout"], output["displays"], Path(image).name
             )
     return record
 

@@ -1,6 +1,6 @@
 import unittest
 
-from counts import extract_count
+from counts import extract_count, filename_in_table
 
 TABLE = (
     "| Input filename | Thresholding value | Number of cells | Notes |\n"
@@ -43,6 +43,15 @@ class ExtractCount(unittest.TestCase):
 
     def test_nothing(self):
         self.check((None, None), "done")
+
+    def test_filename_in_table(self):
+        name = "003003-10.tif"
+        html = f"<table><tr><th>File</th></tr><tr><td>{name}</td></tr></table>"
+        self.assertTrue(filename_in_table(TABLE, [], name))
+        self.assertTrue(filename_in_table("", [{"text/plain": repr(TABLE)}], name))
+        self.assertTrue(filename_in_table("", [{"text/html": html}], name))
+        self.assertFalse(filename_in_table(TABLE.replace(name, "sample.tif"), [], name))
+        self.assertFalse(filename_in_table(f"Loaded {name}", [], name))
 
 
 if __name__ == "__main__":

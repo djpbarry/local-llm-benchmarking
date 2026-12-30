@@ -85,8 +85,8 @@ def count_in_table(table):
     return None
 
 
-def extract_count(stdout, displays):
-    """Return (count, source). A source of 'text' is a guess and worth checking."""
+def output_texts(stdout, displays):
+    """Everything the script printed or displayed, except HTML."""
     texts = [stdout]
     for data in displays:
         plain = data.get("text/plain", "")
@@ -96,7 +96,21 @@ def extract_count(stdout, displays):
             except (ValueError, SyntaxError):
                 pass
         texts += [data.get("text/markdown", ""), plain]
+    return texts
 
+
+def filename_in_table(stdout, displays, filename):
+    """True if any cell of any table contains the image's filename."""
+    texts = output_texts(stdout, displays)
+    tables = [table for text in texts for table in markdown_tables(text)]
+    for text in [data.get("text/html", "") for data in displays] + texts:
+        tables += html_tables(text)
+    return any(filename in cell for table in tables for row in table for cell in row)
+
+
+def extract_count(stdout, displays):
+    """Return (count, source). A source of 'text' is a guess and worth checking."""
+    texts = output_texts(stdout, displays)
     for text in texts:
         for table in markdown_tables(text):
             if (count := count_in_table(table)) is not None:

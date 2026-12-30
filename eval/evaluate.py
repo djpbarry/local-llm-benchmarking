@@ -1,6 +1,7 @@
 """Run every saved reply on every image and show the counts next to the baselines."""
 
 import json
+import re
 
 from fetch_data import BLOBS, DATA_DIR
 from generate import RESPONSES_DIR
@@ -11,6 +12,20 @@ def cell(record):
     if record["status"] != "ok":
         return record["status"]
     return "none" if record["count"] is None else str(record["count"])
+
+
+def error_summary(records):
+    """One line per distinct problem. Errors that differ only in numbers are merged."""
+    groups = {}
+    for r in records:
+        if r["status"] != "ok":
+            message = " ".join((r["error"] or "").split())
+            key = (r["response"], r["order"], r["status"], re.sub(r"\d+", "#", message))
+            groups.setdefault(key, []).append(message)
+    return [
+        f"{response} [{order}] {status} on {len(messages)} images: {messages[0][:300]}"
+        for (response, order, status, _), messages in groups.items()
+    ]
 
 
 def print_rows(records, names, stems):
@@ -24,7 +39,10 @@ def print_rows(records, names, stems):
             for a, b in zip(last, first) if a["count"] is not None
         )
         counts = "".join(f"{cell(r):>8}" for r in last)
-        print(f"{name:<45}{counts}{same:>7}{silent:>8}")
+        # Results saved before this check was added have no "filename_ok"
+        checks = [r["filename_ok"] for r in last if r.get("filename_ok") is not None]
+        named = f"{sum(checks)}/{len(checks)}" if checks else "-"
+        print(f"{name:<45}{counts}{same:>7}{silent:>8}{named:>8}")
 
 
 def main():
@@ -42,8 +60,9 @@ def main():
 
     print("\nCounts per image with channels last. With channels first: 'same' is how many of the")
     print("10 counts were unchanged, 'silent' how many changed or vanished without an error.")
-    print("The corrected prompt says channels are last, so do not hold those two against it.\n")
-    print(f"{'reply':<45}" + "".join(f"{s[-2:]:>8}" for s in stems) + f"{'same':>7}{'silent':>8}")
+    print("The corrected prompt says channels are last, so do not hold those two against it.")
+    print("'file' is how many successful channels-last runs put the right filename in the table.\n")
+    print(f"{'reply':<45}" + "".join(f"{s[-2:]:>8}" for s in stems) + f"{'same':>7}{'silent':>8}{'file':>8}")
     print_rows(records, with_code, stems)
     baseline = results / "baseline" / "runs.jsonl"
     if baseline.exists():
@@ -51,6 +70,10 @@ def main():
         old = [json.loads(line) for line in baseline.read_text().splitlines()]
         print_rows(old, list(dict.fromkeys(r["response"] for r in old)), stems)
 
+    problems = error_summary(records)
+    if problems:
+        print("\nProblems")
+        print("\n".join(problems))
     for reply in replies:
         if not reply["code"]:
             print(f"NO CODE: {reply['name']} (finish: {reply['finish_reason']})")

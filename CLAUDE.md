@@ -20,14 +20,18 @@ Last updated 30 December 2026.
 - vLLM serves Qwen3.8 27B at full precision on the A100, and it answered a test request.
 - In `eval/`, `pixi run test` passed all 22 tests, and `pixi run baseline` matched all 80 channels-last counts.
 
-**Not yet run on the cluster:** `generate` against the real server, and `evaluate`.
+- `generate` and `evaluate` work with Qwen3.8 27B at low reasoning effort (see "Local model results").
+
+- The 15 `xhigh` replies are generated, in git and evaluated.
+
+**Not yet run on the cluster:** the contact sheet, the filename check and the error list in `evaluate`.
 
 Both `pixi.lock` files, made on the cluster, are in git, so later runs use the same package versions.
 
 **Next steps, in order:**
 
-1. With the server running, run `pixi run generate --models qwen3.8-27b-bf16-low`, then `pixi run evaluate`.
-2. Try `qwen3.8-27b-bf16-xhigh`.
+1. Pull the latest code, run `pixi run test`, then re-run `evaluate` to get the filename check and error messages.
+2. Run `pixi run sheet`, and have the user judge the overlays.
 3. Add accuracy scoring once the user has supplied manual counts.
 4. See "Not built yet" for the rest.
 
@@ -138,7 +142,8 @@ In `eval/`, with its own pixi environment. Run these from `eval/`:
 | `pixi run test` | Tests count extraction, reply handling, the runner and the sandbox |
 | `pixi run baseline` | Runs the 8 saved cloud responses and compares the counts with "Baseline results" |
 | `pixi run generate` | Requests replies from the models in `config.toml`. Options: `--models`, `--scenarios`, `--repeats` (default 5), `--force` |
-| `pixi run evaluate` | Runs every saved reply on all 10 images in both channel orders, and shows the counts beside the baselines |
+| `pixi run evaluate` | Runs every saved reply on all 10 images in both channel orders. Shows the counts beside the baselines, whether each table names the right file, and the error messages |
+| `pixi run sheet` | Puts the overlays in `results/contact_sheet.html`, for a person to judge. Shows images 10 and 16 unless given `--images 10 13` or `--images all` |
 
 | File | Purpose |
 |---|---|
@@ -148,6 +153,7 @@ In `eval/`, with its own pixi environment. Run these from `eval/`:
 | `runner.py` | Runs each script in a sandbox with a timeout |
 | `harness.py` | Runs inside the sandbox. Behaves like a notebook cell and captures output, tables and figures |
 | `counts.py` | Finds the cell count in Markdown tables, HTML tables or, failing that, loose text |
+| `contact_sheet.py` | Builds the overlay page from the results of `evaluate` and `baseline` |
 | `fetch_data.py` | Downloads the 10 images, pinned to one commit and checked by hash |
 
 Images go in `eval/data/` and outputs in `eval/results/`. Git ignores both.
@@ -158,7 +164,9 @@ Images go in `eval/data/` and outputs in `eval/results/`. Git ignores both.
 - `test`: all 22 tests passed in 73 seconds. They cover count extraction, reply handling (using a stand-in server), the runner and the sandbox.
 - `baseline`: all 160 runs finished (8 scripts, 10 images, 2 channel orders), 2 at a time. All 80 channels-last counts matched "Baseline results", and every count came from a table, not loose text.
 
-**Not tested:** `generate` against the real server, and `evaluate`.
+- `generate` and `evaluate`: 15 replies collected with no failed requests, and all 300 runs finished.
+
+**Tested only on the Windows PC, with made-up data:** the contact sheet, the filename check and the error list.
 
 Decisions to keep:
 
@@ -184,9 +192,9 @@ Investigated 30 December 2026, **not done**. `serve` and `eval` could be two env
 ### Not built yet
 
 - Accuracy scoring against manual counts
-- Contact sheet of overlays for a person to check
-- Checks that replies follow the instructions, and a summary of consistency across repeats
+- Checks that replies follow the instructions, apart from the filename, and a summary of consistency across repeats
 - Anthropic support in `generate.py`. Mistral and DeepSeek use OpenAI-compatible APIs but are not configured or tested
+- A "run it, send back the error, try once more" step, which is closer to how a local model would be used
 - A way to add tasks other than cell counting, and the harder tasks themselves
 - Serving tasks for other models and 4-bit versions
 - Slurm batch scripts
@@ -247,6 +255,51 @@ What this showed:
 - **Silent errors matter most.** Mistral Large 4 assumed channels come first and reported wrong counts with no error.
 - **A plausible count can hide a bad result.** Mistral Small 4 gave a reasonable count, but its overlay was unusable.
 - **Channel order is a good robustness test.** With channels first, Codestral gave wrong counts silently and Mistral Small 4 crashed. The Claude and DeepSeek scripts gave the same counts either way.
+
+## Local model results
+
+### Qwen3.8 27B, full precision, low reasoning effort
+
+30 December 2026. Five replies per prompt, so these are early signs only. Replies are in `eval/responses/`. Channels-last images:
+
+| Prompt | Plausible counts | Ran, but badly wrong | Failed |
+|---|---|---|---|
+| `specific` | 5 | 0 | 0 |
+| `clarified` | 1 | 2 | 2 |
+| `corrected` | 4 | 0 | 1 |
+
+"Plausible" means close to the cloud baselines, **not accurate**. On image 16, these scripts range from 22 to 40.
+
+The causes below come from reading the code, not from the error messages:
+
+- **Failed:** `clarified` 01 and 05 call scikit-image functions that do not exist (`measure.centroid_of_label`, `measure.centroids`), only to draw the overlay. `corrected` 05 indexes the distance image wrongly in a watershed.
+- **Badly wrong:** `clarified` 03 and 04 use `img[0]` as the nuclear channel. Both replies state the assumption, but the code does not check it.
+- **Hidden faults:** `clarified` 04 replaces `filename` with "sample.tif". `corrected` 01 probably drops nuclei near the image edge (the `exclude_border` default of `peak_local_max`). `specific` 02 draws objects that it leaves out of the count. `specific` 01 and `corrected` 04 display four channels as RGBA, so YAP/TAZ acts as transparency.
+- **Channel order:** of the 10 `specific` and `clarified` scripts, only `specific` 05 gave the same counts both ways.
+- **Prompt detail:** all five `corrected` scripts chose the right channel. However, being told that nuclei touch led two of them to try a watershed, and both went wrong.
+- **Speed:** about 28 tokens per second per request with 4 at once, the same as a single request. Replies were 1,237-2,412 tokens and took 45-87 seconds.
+
+### Qwen3.8 27B, full precision, xhigh reasoning effort
+
+30 December 2026. Same prompts, seeds and number of replies as low effort. Channels-last images, run on the cluster with `evaluate`:
+
+| Prompt | Plausible counts | Ran, but badly wrong | Failed |
+|---|---|---|---|
+| `specific` | 2 | 0 | 3 (01, 04, 05) |
+| `clarified` | 5 | 0 | 0 |
+| `corrected` | 3 | 0 | 2 (03, 05) |
+
+"Plausible" again means close to the cloud baselines, **not accurate**. On image 16, these scripts range from 24 to 37. Causes come from reading the code and checking calls against the source of scikit-image 0.26.0 and SciPy 1.18.1, not from the error messages.
+
+- **Failures are all wrong library calls**, and all stop the script before it counts anything:
+  - `specific` 01: `threshold_otsu` imported from `scipy.ndimage.measurements`
+  - `specific` 04: `binary_fill_holes` imported from `skimage.morphology`
+  - `corrected` 03: `exposure.threshold_otsu`
+  - `specific` 05 and `corrected` 05: `labels, n = label(mask)` without `return_num=True`. `corrected` 05 also passes the invalid `connectivity=8`
+- **More reasoning did not catch them.** The reasoning repeats the wrong calls across several drafts, and sometimes declares them correct.
+- **Channel order is much better.** All 10 `specific` and `clarified` scripts check the array shape. The 7 that run gave the same counts in both orders on all 10 images, against 1 of 10 at low effort. There were no silent channel mix-ups.
+- **Overlays to check:** `specific` 03 probably tints the whole image, `clarified` 05 probably draws nuclei near-white instead of green, and `clarified` 02 shows only the nuclear channel.
+- **Cost:** median 14,761 tokens and 538 seconds per reply, against 1,676 tokens and 60 seconds at low effort. The range was 8,891-29,728 tokens. All replies finished normally. Speed was about 27 tokens per second per request.
 
 ## What to build
 
