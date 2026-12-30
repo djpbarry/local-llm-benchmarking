@@ -32,8 +32,9 @@ Both `pixi.lock` files, made on the cluster, are in git, so later runs use the s
 
 1. Get the user's manual counts, then add accuracy scoring. This is the most useful missing piece. If time is short, start with image 16, and count without looking at the contact sheet, which shows the models' counts. The user has now seen the sheet, at least for image 10.
 2. Have the user judge the other overlays in the contact sheet, especially image 16.
-3. Ask whether to build the function lookup tool and add `medium` effort. See "Proposed next experiments".
-4. See "Not built yet" for the rest.
+3. Ask whether to test the 11GB and 13GB files on the A100. This decides between a 16GB and a 24GB card. See "Can Qwen3.8 27B run on a home card?".
+4. Ask whether to build the function lookup tool and add `medium` effort. See "Proposed next experiments".
+5. See "Not built yet" for the rest.
 
 The user runs all cluster commands and pastes back the output. They sync code with git: commit and push from the Windows PC, then pull on the cluster.
 
@@ -127,11 +128,27 @@ Estimated size of the weights, from parameter counts. Context needs extra memory
 
 | Model | Full precision | 4-bit |
 |---|---|---|
-| Qwen 27B | ~54GB, fits | ~14-17GB: very tight or too big for 16GB, should fit 24GB |
+| Qwen 27B | ~54GB, fits | ~14-18GB: too big or very tight for 16GB, fits 24GB. Files of 11-13GB also exist, see below |
 | Gemma 31B | ~62GB, should fit | ~16-19GB: needs 24GB |
 | Qwen 35B-A3B | ~70GB (65GiB): tight on 80GB, but worth trying before 8-bit | ~18-21GB: 24GB, or 16GB plus system RAM |
 
 Quality should broadly carry over to a home PC if the same quantised files are used. Speed on an A100 will not.
+
+### Can Qwen3.8 27B run on a home card?
+
+Looked up 30 December 2026. **Published figures, not our own tests.** Probably yes on 24GB, and possibly on 16GB, because good files now exist below 4-bit.
+
+| GGUF file (`byteshape/Qwen3.8-27B-GGUF`) | Size | Score relative to bfloat16 | RTX 5060 Ti 16GB | RTX 4080 16GB | RTX 3090 24GB | RTX 4090 24GB |
+|---|---|---|---|---|---|---|
+| IQ3_S, 3.23 bits | 11.0GB | 98.7% | 33 tok/s | 52 | 49 | 68 |
+| IQ4_XS, 3.84 bits | 13.1GB | 99.6% | 29 tok/s | 46 | 46 | 59 |
+
+- **Source:** https://byteshape.com/blogs/Qwen3.8-27B/. ByteShape makes these files, so its quality scores are not independent. They cover general benchmarks, not image analysis. Speeds are for one request without speculative decoding, which it says adds 1.4-1.8 times.
+- **Independent speed test:** a larger 16.7GiB file on an RTX 3090 ran at 40 tok/s at 4k context and 34 at 64k, using about 22GB (https://www.hardware-corner.net/qwen3-8-27b-hardware-tests/).
+- **Context memory (our estimate from the model's config):** 64KiB per token at 16-bit, so 2GiB for 32k and 4GiB for 64k. Allow about 1GiB more for overheads, plus whatever the desktop uses. The longest `xhigh` reply was 29,728 tokens, so allow at least 40k.
+- **Fit:** on 16GB, the 3.23-bit file should fit with 40-48k context, and the 3.84-bit file would be very tight. Both fit easily on 24GB.
+- **UK prices, 30 December 2026** (specprice.co.uk): RTX 5060 Ti 16GB £717 new, RTX 5070 Ti 16GB £1,289 new, RTX 3090 24GB about £1,250 used. No new 24GB consumer card was in stock at the shops it tracks.
+- **Proposed test, not agreed:** run both files on the A100 with llama.cpp, using the same prompts, repeats, `xhigh` effort and retry. Compare with 10 of 15 first time and 14 of 15 after a retry. This tests quality, not home speed.
 
 ## Evaluation code
 
