@@ -15,18 +15,21 @@ Two parts to build:
 
 Last updated 30 December 2026.
 
-**Working on the cluster:** vLLM serves Qwen3.8 27B at full precision on the A100, and it answered a test request.
+**Working on the cluster:**
 
-**Written but not yet run on the cluster:** everything in `eval/` (see "Evaluation code").
+- vLLM serves Qwen3.8 27B at full precision on the A100, and it answered a test request.
+- In `eval/`, `pixi run test` passed all 22 tests, and `pixi run baseline` matched all 80 channels-last counts.
+
+**Not yet run on the cluster:** `generate` against the real server, and `evaluate`.
+
+Both `pixi.lock` files, made on the cluster, are in git, so later runs use the same package versions.
 
 **Next steps, in order:**
 
-1. In `eval/`, run `pixi run test`, then `pixi run baseline`. The baseline should end with "MATCH: all 80...". Fix any failure before going further: these are the first real tests of the sandbox and runner.
-2. With the server running, run `pixi run generate --models qwen3.8-27b-bf16-low`, then `pixi run evaluate`.
-3. Try `qwen3.8-27b-bf16-xhigh`.
-4. Add accuracy scoring once the user has supplied manual counts.
-5. Commit both `pixi.lock` files from the cluster, so that later runs use the same package versions. Neither is in git yet.
-6. See "Not built yet" for the rest.
+1. With the server running, run `pixi run generate --models qwen3.8-27b-bf16-low`, then `pixi run evaluate`.
+2. Try `qwen3.8-27b-bf16-xhigh`.
+3. Add accuracy scoring once the user has supplied manual counts.
+4. See "Not built yet" for the rest.
 
 The user runs all cluster commands and pastes back the output. They sync code with git: commit and push from the Windows PC, then pull on the cluster.
 
@@ -149,8 +152,13 @@ In `eval/`, with its own pixi environment. Run these from `eval/`:
 
 Images go in `eval/data/` and outputs in `eval/results/`. Git ignores both.
 
-**Tested on the Windows PC:** the 13 tests in `test_counts.py` and `test_generate.py`, including a request to a stand-in server. The first version of the evaluation environment, whose dependencies have not changed since, resolved for the cluster.
-**Not tested:** the runner, harness and sandbox, the image download, and `generate` against the real server.
+**Tested on the cluster, 30 December 2026:**
+
+- The environment installs and the 10 images download.
+- `test`: all 22 tests passed in 73 seconds. They cover count extraction, reply handling (using a stand-in server), the runner and the sandbox.
+- `baseline`: all 160 runs finished (8 scripts, 10 images, 2 channel orders), 2 at a time. All 80 channels-last counts matched "Baseline results", and every count came from a table, not loose text.
+
+**Not tested:** `generate` against the real server, and `evaluate`.
 
 Decisions to keep:
 
@@ -212,6 +220,14 @@ These are cell counts from re-running the repo's saved `specific` responses on a
 | Codestral | 24 | 23 | 21 | 34 | 36 | 34 | 33 | 12 | 25 | 41 |
 | Mistral Small 4 | 24 | 23 | 21 | 34 | 36 | 34 | 33 | 12 | 25 | 41 |
 | Mistral Large 4 | 3 | 5 | 8 | 13 | 230 | 8 | 14 | 2 | 6 | 8 |
+
+The table above is for channels last, and was reproduced on the cluster by `pixi run baseline`. With channels first, the Claude and DeepSeek counts were unchanged. The others were:
+
+| Model, channels first | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Codestral | 7 | 7 | 8 | 5 | 5 | 10 | 11 | 1 | 3 | 5 |
+| Mistral Small 4 | error | error | error | error | error | error | error | error | error | error |
+| Mistral Large 4 | 24 | 23 | 21 | 34 | 36 | 34 | 33 | 11 | 25 | 41 |
 
 What this showed:
 
