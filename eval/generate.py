@@ -1,0 +1,153 @@
+"""Ask each model for several replies to each prompt, and save everything.
+
+Each reply is saved to responses/<scenario>__<model id>__<repeat>.json, with
+any code it contains in a .py file of the same name. Existing replies are
+kept unless --force is given.
+"""
+
+import argparse
+import ast
+import json
+import os
+import re
+import time
+import tomllib
+import urllib.error
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+RESPONSES_DIR = HERE / "responses"
+FENCE = re.compile(r"^[ \t]*```([^\n`]*)\n(.*?)^[ \t]*```[ \t]*$", re.M | re.S)
+
+
+def extract_code(text):
+    """Return (code, number of code blocks), using the longest Python block."""
+    blocks = [(lang.strip().lower(), code.strip()) for lang, code in FENCE.findall(text)]
+    tagged = [code for lang, code in blocks if lang in ("python", "py", "python3", "ipython")]
+    candidates = tagged or [code for lang, code in blocks if not lang]
+    if candidates:
+        return max(candidates, key=len), len(blocks)
+    if text.strip() and "```" not in text:
+        try:
+            ast.parse(text)
+            return text.strip(), 0
+        except SyntaxError:
+            pass
+    return None, len(blocks)
+
+
+def post_json(url, body, api_key, timeout):
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+    request = urllib.request.Request(url, json.dumps(body).encode(), headers)
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return json.loads(response.read())
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode(errors="replace")[:500]
+        raise RuntimeError(f"HTTP {exc.code}: {detail}") from None
+
+
+def request_reply(model, scenario, repeat):
+    prompt = (HERE / scenario["prompt_file"]).read_text(encoding="utf-8").strip()
+    body = {
+        "model": model["model"],
+        "messages": [{"role": "user", "content": prompt}],
+        **model.get("params", {}),
+    }
+    if model.get("seeded"):
+        body["seed"] = repeat
+    api_key = None
+    if "api_key_env" in model:
+        api_key = os.environ.get(model["api_key_env"])
+        if not api_key:
+            raise RuntimeError(f"environment variable {model['api_key_env']} is not set")
+
+    started = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    clock = time.monotonic()
+    result = post_json(
+        model["base_url"].rstrip("/") + "/chat/completions", body, api_key, model["timeout"]
+    )
+    seconds = round(time.monotonic() - clock, 1)
+    choice = result["choices"][0]
+    text = choice["message"].get("content") or ""
+    code, n_blocks = extract_code(text)
+    return {
+        "scenario": scenario["name"], "model_id": model["id"], "repeat": repeat,
+        "quantisation": model["quantisation"], "reasoning": model["reasoning"],
+        "started": started,
+        # Requests share the GPU, so this is not single-user speed
+        "seconds": seconds, "concurrency": model["concurrency"],
+        "finish_reason": choice.get("finish_reason"), "usage": result.get("usage"),
+        "server": result.get("system_fingerprint"),
+        "n_code_blocks": n_blocks, "code": code,
+        "request": body, "message": choice["message"],
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--models", nargs="+", help="model ids from config.toml (default: all)")
+    parser.add_argument("--scenarios", nargs="+", help="scenario names (default: all)")
+    parser.add_argument("--repeats", type=int, default=5)
+    parser.add_argument("--force", action="store_true", help="replace existing replies")
+    args = parser.parse_args()
+
+    config = tomllib.loads((HERE / "config.toml").read_text(encoding="utf-8"))
+    for wanted, items, key in (
+        (args.models, config["models"], "id"),
+        (args.scenarios, config["scenarios"], "name"),
+    ):
+        unknown = set(wanted or []) - {item[key] for item in items}
+        if unknown:
+            parser.error(f"not in config.toml: {', '.join(sorted(unknown))}")
+
+    RESPONSES_DIR.mkdir(exist_ok=True)
+    failures = 0
+    for model in config["models"]:
+        if args.models and model["id"] not in args.models:
+            continue
+        jobs = []
+        for scenario in config["scenarios"]:
+            if args.scenarios and scenario["name"] not in args.scenarios:
+                continue
+            for repeat in range(1, args.repeats + 1):
+                name = f"{scenario['name']}__{model['id']}__{repeat:02d}"
+                if args.force or not (RESPONSES_DIR / f"{name}.json").exists():
+                    jobs.append((name, scenario, repeat))
+        print(f"{model['id']}: {len(jobs)} replies to request", flush=True)
+
+        def work(job):
+            name, scenario, repeat = job
+            try:
+                record = request_reply(model, scenario, repeat)
+            except Exception as exc:  # noqa: BLE001 - report and continue
+                print(f"  {name}: FAILED ({exc})", flush=True)
+                return False
+            code_path = RESPONSES_DIR / f"{name}.py"
+            code_path.unlink(missing_ok=True)
+            if record["code"]:
+                code_path.write_text(record["code"] + "\n", encoding="utf-8")
+            (RESPONSES_DIR / f"{name}.json").write_text(
+                json.dumps(record, indent=2, ensure_ascii=False), encoding="utf-8"
+            )
+            tokens = (record["usage"] or {}).get("completion_tokens")
+            note = "" if record["code"] else ", NO CODE FOUND"
+            print(
+                f"  {name}: {tokens} tokens, {record['seconds']}s, "
+                f"finish: {record['finish_reason']}{note}", flush=True,
+            )
+            return True
+
+        with ThreadPoolExecutor(model["concurrency"]) as pool:
+            failures += sum(not ok for ok in pool.map(work, jobs))
+    if failures:
+        raise SystemExit(f"{failures} requests failed; run again to retry them")
+
+
+if __name__ == "__main__":
+    main()

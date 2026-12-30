@@ -1,0 +1,42 @@
+# Models served through an OpenAI-compatible API. "params" is added to each
+# request as it is, and saved with every reply.
+
+[[models]]
+id = "qwen3.8-27b-bf16-low"
+base_url = "http://127.0.0.1:8000/v1"
+model = "Qwen/Qwen3.8-27B"
+quantisation = "none (bfloat16)"
+reasoning = "low"
+timeout = 1800       # seconds per request
+concurrency = 4      # requests sent at once
+seeded = true        # use the repeat number as the random seed
+# api_key_env = "NAME_OF_VARIABLE"    # only if the server needs a key
+[models.params]
+max_tokens = 32768
+temperature = 1.0    # this and the next two are the model's own defaults
+top_p = 0.95
+top_k = 20
+chat_template_kwargs = { reasoning_effort = "low" }
+
+[[models]]
+id = "qwen3.8-27b-bf16-xhigh"
+base_url = "http://127.0.0.1:8000/v1"
+model = "Qwen/Qwen3.8-27B"
+quantisation = "none (bfloat16)"
+reasoning = "xhigh (model default)"
+timeout = 3600
+concurrency = 4
+seeded = true
+[models.params]
+max_tokens = 49152
+temperature = 1.0
+top_p = 0.95
+top_k = 20
+
+[[scenarios]]
+name = "specific"      # the original prompt, unchanged
+prompt_file = "prompts/specific.md"
+
+[[scenarios]]
+name = "corrected"     # states the array shape and what the nuclei look like
+prompt_file = "prompts/corrected.md"
