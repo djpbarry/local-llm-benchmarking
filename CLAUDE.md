@@ -23,7 +23,7 @@ Last updated 31 December 2026.
 
 **In progress:**
 
-- **Compressed Qwen files and two other models:** all 35 `xhigh` replies and 5 retries from the 11GB Qwen file are in git. The user has started `evaluate` and `tasks`, but has not reported the results. See "Qwen3.8 27B, 3.2-bit".
+- **Compressed Qwen files and two other models:** the 11GB Qwen file has been tested at `xhigh` (35 replies and 5 retries). The others have not been run. See "Qwen3.8 27B, 3.2-bit".
 - **Ten new tasks from the user's repos:** the task framework and four tasks (1, 2, 7 and 9) are built, and their tests pass on the cluster.
 
 **Working on the cluster:**
@@ -33,21 +33,20 @@ Last updated 31 December 2026.
 - `generate`, `retry` and `evaluate` work. The 38 full-precision Qwen replies in git (15 at low effort, 15 at `xhigh` and 8 retries) have been evaluated.
 - `sheet` works. The user has opened the contact sheet and looked at image 10.
 
-**Main finding so far:** `xhigh` effort plus one retry gives 14 of 15 working scripts with plausible counts, for about 8 times the tokens of low effort. Low effort stays at 10 of 15 plausible, plus 2 that silently use the wrong channel. This is one model on one task, and accuracy has not been measured. See "Local model results".
+**Main finding so far:** `xhigh` effort plus one retry gives 14 of 15 working scripts with plausible counts, for about 8 times the tokens of low effort. Low effort stays at 10 of 15 plausible, plus 2 that silently use the wrong channel. This is one model on one task, and accuracy has not been measured. The 11GB compressed file gave 12 of 15 with the same settings, and solved all 20 replies to the four new coding tasks. See "Local model results".
 
 The three `pixi.lock` files used on the cluster are in git, so later runs use the same package versions. The root and `eval/` ones were made on the cluster, and the `llama/` one on the Windows PC.
 
 **Next steps:**
 
-1. Record the `evaluate` and `tasks` results for the 11GB file at `xhigh`.
-2. With the same server, collect replies at low and `medium` effort (`qwen3.8-27b-3.2bit-low` and `-medium`).
-3. Run Qwen4 35B-A3B (`serve-qwen4`), which should be much faster. Muse Glimmer comes after it.
-4. Measure speed properly: one request at a time, then more at once. Also try speculative decoding.
-5. Build the other six tasks, and make them harder than the first four.
-6. Get the user's manual counts, then add accuracy scoring. Start with image 16, and count without looking at the contact sheet, which shows the models' counts. The user has seen the sheet, at least for image 10.
-7. Have the user judge the other overlays in the contact sheet, especially image 16.
-8. Ask whether to build the function lookup tool. See "Proposed next experiments".
-9. See "Not built yet" for the rest.
+1. With `serve-qwen-11gb`, collect replies at low and `medium` effort (`qwen3.8-27b-3.2bit-low` and `-medium`).
+2. Run Qwen4 35B-A3B (`serve-qwen4`), which should be much faster. Muse Glimmer comes after it.
+3. Measure speed properly: one request at a time, then more at once. Also try speculative decoding.
+4. Build the other six tasks, and make them harder than the first four.
+5. Get the user's manual counts, then add accuracy scoring. Start with image 16, and count without looking at the contact sheet, which shows the models' counts. The user has seen the sheet, at least for image 10.
+6. Have the user judge the other overlays in the contact sheet, especially image 16.
+7. Ask whether to build the function lookup tool. See "Proposed next experiments".
+8. See "Not built yet" for the rest.
 
 The user runs all cluster commands and pastes back the output. They sync code with git: commit and push from the Windows PC, then pull on the cluster.
 
@@ -189,7 +188,7 @@ Looked up 30 December 2026. **Published figures, not our own tests.** Probably y
 - **Context memory (our estimate from the model's config):** 64KiB per token at 16-bit, so 2GiB for 32k and 4GiB for 64k. Allow about 1GiB more for overheads, plus whatever the desktop uses. The longest `xhigh` reply was 40,813 tokens (11GB file, `sacct` task), so allow about 48k at that effort.
 - **Fit:** on 16GB, the 3.23-bit file should fit with 40-48k context, which is only just enough for `xhigh`, and the 3.84-bit file would be very tight. Both fit easily on 24GB.
 - **UK prices, 30 December 2026** (specprice.co.uk): RTX 5060 Ti 16GB £717 new, RTX 5070 Ti 16GB £1,289 new, RTX 3090 24GB about £1,250 used. No new 24GB consumer card was in stock at the shops it tracks.
-- **Test agreed, 11GB file in progress:** both files on the A100 with llama.cpp, using the same prompts, repeats, `xhigh` effort and retry. Compare with 10 of 15 first time and 14 of 15 after a retry. This tests quality, not home speed.
+- **Test agreed, 11GB file done at `xhigh`, 13GB file not run:** both files on the A100 with llama.cpp, using the same prompts, repeats, `xhigh` effort and retry. Compare with 10 of 15 first time and 14 of 15 after a retry. This tests quality, not home speed.
 
 ## Evaluation code
 
@@ -236,7 +235,7 @@ Images go in `eval/data/` and outputs in `eval/results/`. Git ignores both.
 ../testing/.pixi/envs/default/python.exe -m unittest test_counts test_generate test_report test_retry test_tasks
 ```
 
-All 27 of these pass. `test_runner` needs `bwrap`, so run it on the cluster. The new sandbox code for tasks (`run_task`, and the shared `run_sandboxed`) has only been tested as far as Windows allows.
+That environment was missing from the PC on 31 December 2026 (evening), and the user is setting it up. All 27 of these passed before that. `test_runner` needs `bwrap`, so run it on the cluster. The new sandbox code for tasks (`run_task`, and the shared `run_sandboxed`) now works on the cluster: `tasks` ran all 20 replies.
 
 ### Coding tasks
 
@@ -446,12 +445,22 @@ The causes of the crashes are confirmed by the error messages. The rest come fro
 
 ### Qwen3.8 27B, 3.2-bit (11GB file), xhigh reasoning effort
 
-31 December 2026, with llama.cpp on the A100. **Provisional:** from the `generate` and `retry` output and from reading the code. Replace this with the `evaluate` and `tasks` results.
+31 December 2026, with llama.cpp on the A100. Run on the cluster with `evaluate` and `tasks`. "Gave counts" means a count for all 10 channels-last images:
 
-- **Cell counting:** 10 of 15 scripts ran on image 10 first time, the same as at full precision. All 5 failures were retried. `clarified` 05 should still fail, because it uses `labels, n = label(...)` without `return_num=True`. So 14 of 15 is likely after a retry.
-- **Causes of failure:** three wrong library calls, a missing NumPy import, and `cv2`, which is not installed and which the prompt does not rule out.
-- **Channel order:** all scripts pick the right channel, and all the `specific` and `clarified` ones allow for either order.
-- **New tasks:** all 20 replies look right on reading. If so, these four tasks are too easy to separate models.
+| Prompt | Gave counts first time | After a retry | At full precision |
+|---|---|---|---|
+| `specific` | 3 of 5 | 5 of 5 | 2, then 5 |
+| `clarified` | 2 of 5 | 2 of 5 | 5, then 5 |
+| `corrected` | 4 of 5 | 5 of 5 | 3, then 4 |
+| **Total** | **9 of 15** | **12 of 15** | **10, then 14** |
+
+- **Not clearly worse than full precision.** The gap is 2 replies in 15, which could be chance.
+- **All 12 sets of counts are plausible**, meaning close to the cloud baselines, not accurate. Image 16 ranges from 23 to 40. On image 10, 9 of 12 are within the user's 22-24, and the other three gave 25 (and 40 on image 16, as at full precision).
+- **No table, no error:** `clarified` 02 runs, but calls `display_markdown(md)` without `raw=True`, which shows nothing. The count appears only in the overlay title. It was not retried, because there was no error. A user would notice the missing table.
+- **Two retries failed on a second error:** `clarified` 01 (missing NumPy import, then an array shape error in the overlay) and `clarified` 05 (`connectivity=8`, then `labels, n = label(...)` without `return_num=True`).
+- **Other first-try failures, all fixed:** `ndimage.threshold_otsu`, `connectivity=3`, and `cv2`, which is not installed and which the prompt does not rule out.
+- **Channel order:** the 7 `specific` and `clarified` scripts that gave counts gave the same ones in both orders on every image.
+- **Coding tasks:** 20 of 20 solved first time, with no silent errors. These four tasks are too easy to separate models at `xhigh`, but may still separate low and `medium` effort. The full-precision model has not been given them.
 - **Tokens, cell counting:** median 15,217 per first reply, and mean 21,332 with retries, against 14,761 and 16,558 at full precision.
 - **Waiting time:** median 474 seconds for cell counting. By task, the medians were 370 (`array_ranges`), 716 (`markdown_list`), 785 (`sacct`) and 935 (`csv_header`). The longest took 1,297 seconds.
 - **Speed:** 27-33 tokens per second per request with 4 at once. So the A100 with llama.cpp is no quicker for one reply than the published 33 for an RTX 5060 Ti. The wait comes from the number of reasoning tokens. The cluster's advantage is running requests in parallel.
