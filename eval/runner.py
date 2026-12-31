@@ -34,7 +34,7 @@ SANDBOX_ENV = {
 }
 
 
-def sandbox_command(workdir):
+def sandbox_command(workdir, harness="harness.py"):
     """Everything not listed here does not exist inside the sandbox."""
     bwrap = shutil.which("bwrap")
     if not bwrap:
@@ -50,7 +50,7 @@ def sandbox_command(workdir):
             command += ["--ro-bind", path, path]
     return command + [
         "--ro-bind", sys.prefix, sys.prefix,
-        "--ro-bind", str(HERE / "harness.py"), "/harness.py",
+        "--ro-bind", str(HERE / harness), "/harness.py",
         "--bind", str(workdir), "/work", "--chdir", "/work",
     ]
 
@@ -62,6 +62,29 @@ def copy_outputs(source, destination):
     for path in source.iterdir():
         if path.is_file() and not path.is_symlink():
             shutil.copy(path, destination / path.name)
+
+
+def run_sandboxed(workdir, args, log_path, timeout, harness="harness.py"):
+    """Run a harness in the sandbox. Return its exit code, or None if it timed out."""
+    timed_out = False
+    with open(log_path, "wb") as log:
+        process = subprocess.Popen(
+            sandbox_command(workdir, harness)
+            + [f"{sys.prefix}/bin/python", "-I", "/harness.py", "/work", *args],
+            env=SANDBOX_ENV, stdin=subprocess.DEVNULL,
+            stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
+        )
+        try:
+            process.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            timed_out = True
+        finally:
+            try:  # bwrap then stops everything inside the sandbox
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            process.wait()
+    return None if timed_out else process.returncode
 
 
 def run_one(response, image, order, out_dir, timeout):
@@ -79,34 +102,20 @@ def run_one(response, image, order, out_dir, timeout):
         workdir = Path(tmp)
         shutil.copy(response, workdir / "response.py")
         shutil.copy(image, workdir / Path(image).name)
-        with open(out_dir / "process.log", "wb") as log:
-            process = subprocess.Popen(
-                sandbox_command(workdir)
-                + [f"{sys.prefix}/bin/python", "-I", "/harness.py", "/work", Path(image).name, order],
-                env=SANDBOX_ENV, stdin=subprocess.DEVNULL,
-                stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
-            )
-            try:
-                process.wait(timeout=timeout)
-            except subprocess.TimeoutExpired:
-                record["status"] = "timeout"
-            finally:
-                try:  # bwrap then stops everything inside the sandbox
-                    os.killpg(process.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
-                process.wait()
-
+        exit_code = run_sandboxed(
+            workdir, [Path(image).name, order], out_dir / "process.log", timeout
+        )
         copy_outputs(workdir / "_out", out_dir)
 
     record["seconds"] = round(time.monotonic() - start, 1)
     output_file = out_dir / "output.json"
-    if record["status"] == "timeout":
+    if exit_code is None:
+        record["status"] = "timeout"
         record["error"] = f"stopped after {timeout}s"
     elif not output_file.exists():
         log_text = (out_dir / "process.log").read_text(errors="replace").strip()
         record["status"] = "crash"
-        record["error"] = f"exit code {process.returncode}: {log_text[-300:]}"
+        record["error"] = f"exit code {exit_code}: {log_text[-300:]}"
     else:
         output = json.loads(output_file.read_text(encoding="utf-8"))
         record["status"] = "error" if output["error"] else "ok"
@@ -122,6 +131,41 @@ def run_one(response, image, order, out_dir, timeout):
                 output["stdout"], output["displays"], Path(image).name
             )
     return record
+
+
+def prepare_task(solution, task_dir, workdir):
+    """Put one solution and its task's hidden checks in an empty folder."""
+    solution = Path(solution)
+    shutil.copy(solution, workdir / f"solution{solution.suffix}")
+    shutil.copy(Path(task_dir) / "check.py", workdir / "check.py")
+
+
+def run_task(solution, task_dir, out_dir, timeout=120):
+    """Run a task's hidden checks on one solution and return a record of what happened."""
+    out_dir = Path(out_dir)
+    if out_dir.exists():
+        shutil.rmtree(out_dir)
+    out_dir.mkdir(parents=True)
+    record = {"response": Path(solution).stem, "task": Path(task_dir).name}
+    with tempfile.TemporaryDirectory(prefix="llm-eval-", ignore_cleanup_errors=True) as tmp:
+        prepare_task(solution, task_dir, Path(tmp))
+        exit_code = run_sandboxed(
+            Path(tmp), [], out_dir / "process.log", timeout, harness="task_harness.py"
+        )
+        copy_outputs(Path(tmp) / "_out", out_dir)
+    output = {"error": None, "traceback": None, "checks": {}}
+    if (out_dir / "output.json").exists():
+        output = json.loads((out_dir / "output.json").read_text(encoding="utf-8"))
+    if exit_code is None:
+        return record | output | {"status": "timeout", "error": f"stopped after {timeout}s"}
+    if output["error"]:
+        return record | output | {"status": "error"}
+    if not output["checks"] or None in output["checks"].values():  # stopped part-way through
+        log_text = (out_dir / "process.log").read_text(errors="replace").strip()
+        return record | output | {
+            "status": "crash", "error": f"exit code {exit_code}: {log_text[-300:]}",
+        }
+    return record | output | {"status": "ok"}
 
 
 def run_all(responses, images, results_dir, orders=ORDERS, timeout=180, workers=None):

@@ -1,11 +1,14 @@
-"""Run every saved reply on every image and show the counts next to the baselines."""
+"""Run every saved cell counting reply on every image, and show the counts beside the baselines.
+
+Replies to other tasks are handled by evaluate_tasks.py.
+"""
 
 import json
 import re
 from statistics import mean
 
 from fetch_data import BLOBS, DATA_DIR
-from generate import RESPONSES_DIR, RETRY_SUFFIX
+from generate import RESPONSES_DIR, RETRY_SUFFIX, load_config
 from runner import HERE, run_all
 
 
@@ -76,10 +79,12 @@ def retry_summary(replies, records):
 
 
 def main():
+    tasks = {s["name"] for s in load_config()["scenarios"] if "task" in s}
     replies = [
         json.loads(p.read_text(encoding="utf-8")) | {"name": p.stem}
         for p in sorted(RESPONSES_DIR.glob("*.json"))
     ]
+    replies = [r for r in replies if r["scenario"] not in tasks]
     if not replies:
         raise SystemExit("no replies found; run 'pixi run generate' first")
     with_code = [r["name"] for r in replies if r["code"]]

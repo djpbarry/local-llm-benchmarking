@@ -1,7 +1,7 @@
 """Ask each model for several replies to each prompt, and save everything.
 
 Each reply is saved to responses/<scenario>__<model id>__<repeat>.json, with
-any code it contains in a .py file of the same name. Existing replies are
+any code it contains in a .py or .sh file of the same name. Existing replies are
 kept unless --force is given.
 """
 
@@ -25,14 +25,19 @@ RETRY_SUFFIX = "__retry"  # added to the name of a second try, made by retry.py
 FENCE = re.compile(r"^[ \t]*```([^\n`]*)\n(.*?)^[ \t]*```[ \t]*$", re.M | re.S)
 
 
-def extract_code(text):
-    """Return (code, number of code blocks), using the longest Python block."""
+# Languages a task can ask for: the file ending, and names used on code blocks
+SUFFIXES = {"python": ".py", "bash": ".sh"}
+TAGS = {"python": ("python", "py", "python3", "ipython"), "bash": ("bash", "sh", "shell")}
+
+
+def extract_code(text, language="python"):
+    """Return (code, number of code blocks), using the longest block in the language."""
     blocks = [(lang.strip().lower(), code.strip()) for lang, code in FENCE.findall(text)]
-    tagged = [code for lang, code in blocks if lang in ("python", "py", "python3", "ipython")]
+    tagged = [code for lang, code in blocks if lang in TAGS[language]]
     candidates = tagged or [code for lang, code in blocks if not lang]
     if candidates:
         return max(candidates, key=len), len(blocks)
-    if text.strip() and "```" not in text:
+    if language == "python" and text.strip() and "```" not in text:
         try:
             ast.parse(text)
             return text.strip(), 0
@@ -73,7 +78,7 @@ def wrong_server(model):
     return None
 
 
-def ask(model, body):
+def ask(model, body, language="python"):
     """Send one request and return the reply with its settings and timing."""
     api_key = None
     if "api_key_env" in model:
@@ -89,7 +94,7 @@ def ask(model, body):
     seconds = round(time.monotonic() - clock, 1)
     choice = result["choices"][0]
     text = choice["message"].get("content") or ""
-    code, n_blocks = extract_code(text)
+    code, n_blocks = extract_code(text, language)
     return {
         "started": started,
         # Requests share the GPU, so this is not single-user speed
@@ -101,8 +106,23 @@ def ask(model, body):
     }
 
 
+def load_prompt(scenario):
+    """The text to send. For a bug fix, {code} in the prompt becomes the task's broken.py."""
+    if "task" not in scenario:
+        return (HERE / scenario["prompt_file"]).read_text(encoding="utf-8").strip()
+    folder = HERE / scenario["task"]
+    prompt = (folder / "prompt.md").read_text(encoding="utf-8").strip()
+    broken = folder / "broken.py"
+    if broken.exists():
+        # The first line says where the code came from, which the model should not see
+        code = broken.read_text(encoding="utf-8").split("\n", 1)[1].strip()
+        prompt = prompt.replace("{code}", code)
+    return prompt
+
+
 def request_reply(model, scenario, repeat):
-    prompt = (HERE / scenario["prompt_file"]).read_text(encoding="utf-8").strip()
+    prompt = load_prompt(scenario)
+    language = scenario.get("language", "python")
     body = {
         "model": model["model"],
         "messages": [{"role": "user", "content": prompt}],
@@ -113,15 +133,18 @@ def request_reply(model, scenario, repeat):
     return {
         "scenario": scenario["name"], "model_id": model["id"], "repeat": repeat,
         "quantisation": model["quantisation"], "reasoning": model["reasoning"],
-    } | ask(model, body)
+        "language": language,
+    } | ask(model, body, language)
 
 
 def save_reply(name, record):
     # A retry of an earlier reply with this name no longer belongs to it
-    for old in (f"{name}.py", f"{name}{RETRY_SUFFIX}.py", f"{name}{RETRY_SUFFIX}.json"):
-        (RESPONSES_DIR / old).unlink(missing_ok=True)
+    for ending in (*SUFFIXES.values(), *(RETRY_SUFFIX + s for s in (*SUFFIXES.values(), ".json"))):
+        (RESPONSES_DIR / f"{name}{ending}").unlink(missing_ok=True)
     if record["code"]:
-        (RESPONSES_DIR / f"{name}.py").write_text(record["code"] + "\n", encoding="utf-8")
+        path = RESPONSES_DIR / (name + SUFFIXES[record.get("language", "python")])
+        # Bash cannot read Windows line endings
+        path.write_text(record["code"] + "\n", encoding="utf-8", newline="\n")
     (RESPONSES_DIR / f"{name}.json").write_text(
         json.dumps(record, indent=2, ensure_ascii=False), encoding="utf-8"
     )

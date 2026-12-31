@@ -15,28 +15,26 @@ Two parts to build:
 
 Last updated 31 December 2026.
 
-**Paused by the user on 31 December 2026**, with two pieces of work ready to pick up:
+**In progress:**
 
-- **Compressed Qwen files and two other models:** the code is written, but nothing in `llama/` has run on the cluster yet.
-- **Ten new tasks from the user's repos:** the user has agreed the list, but nothing is built.
-
-It is not known whether the vLLM server was stopped, so check before starting another.
+- **Compressed Qwen files and two other models:** on 31 December the 11GB Qwen file loaded in llama.cpp on the A100. The replies had been requested from the user but not yet reported back.
+- **Ten new tasks from the user's repos:** the task framework and four tasks (1, 2, 7 and 9) are built and tested on the Windows PC, but not yet on the cluster. No model has tried them.
 
 **Working on the cluster:**
 
 - vLLM serves Qwen3.8 27B at full precision on the A100.
-- All 31 evaluation tests pass, and `baseline` matches all 80 channels-last counts.
+- The first 31 evaluation tests passed on 31 December, and `baseline` matches all 80 channels-last counts.
 - `generate`, `retry` and `evaluate` work. There are 38 Qwen replies in git: 15 at low effort, 15 at `xhigh` and 8 retries. All have been evaluated.
 - `sheet` works. The user has opened the contact sheet and looked at image 10.
 
 **Main finding so far:** `xhigh` effort plus one retry gives 14 of 15 working scripts with plausible counts, for about 8 times the tokens of low effort. Low effort stays at 10 of 15 plausible, plus 2 that silently use the wrong channel. This is one model on one task, and accuracy has not been measured. See "Local model results".
 
-All three `pixi.lock` files are in git, so later runs use the same package versions. The root and `eval/` ones were made on the cluster, and the `llama/` one on the Windows PC.
+The three `pixi.lock` files used on the cluster are in git, so later runs use the same package versions. The root and `eval/` ones were made on the cluster, and the `llama/` one on the Windows PC.
 
 **Next steps:**
 
 1. Run the compressed models, starting with the 11GB file. See "Serving compressed models". Then compare them with 10 of 15 first time and 14 of 15 after a retry.
-2. Build a way to add tasks, then the ten in "Agreed tasks from the user's repos".
+2. On the cluster, run `pixi run test` (now 38 tests) and `pixi run baseline`, because `runner.py` has changed. Then collect replies to the four new tasks, and build the other six.
 3. Get the user's manual counts, then add accuracy scoring. Start with image 16, and count without looking at the contact sheet, which shows the models' counts. The user has seen the sheet, at least for image 10.
 4. Have the user judge the other overlays in the contact sheet, especially image 16.
 5. Ask whether to build the function lookup tool and add `medium` effort. See "Proposed next experiments".
@@ -91,7 +89,7 @@ Test from the same node with `curl http://127.0.0.1:8000/v1/models`. The API is 
 
 ### Serving compressed models
 
-vLLM cannot run the GGUF files a home PC would use, so `llama/` has its own pixi environment with llama.cpp (build 13842, CUDA 12.9 version). **It resolves for the cluster's platform but has not been installed or run there.** Stop vLLM first, then from `llama/`:
+vLLM cannot run the GGUF files a home PC would use, so `llama/` has its own pixi environment with llama.cpp (build 13842, CUDA 12.9 version). On the cluster, 31 December 2026, it installed, `check` listed the A100, and `serve-qwen-11gb` loaded with 4 slots of 65,536 tokens. The other three have not been run. Its "unused tensor blk.64" warnings are harmless: that layer is only for speculative decoding. Stop vLLM first, then from `llama/`:
 
 ```bash
 pixi install
@@ -129,7 +127,7 @@ Not tested: structured output, tool calls, long contexts, any other large model,
 ### Known pitfalls
 
 - **glibc 2.28:** `llguidance` 1.7.x, which vLLM 0.36 asks for, has no ready-made build for the cluster's glibc, so pixi would try to compile it with Rust. `pixi.toml` therefore pins it to 1.6.1, which is outside vLLM's declared range. It is used for structured output, such as forcing replies to match a JSON schema. If that misbehaves, suspect this pin first.
-- **Keep `glibc = "2.28"` in both `pixi.toml` files.** Raising it would let pixi install packages that fail on the cluster. If a future upgrade starts compiling a package, look for an older version with a `manylinux_2_28` (or lower) wheel.
+- **Keep `glibc = "2.28"` in the root, `eval/` and `llama/` `pixi.toml` files.** Raising it would let pixi install packages that fail on the cluster. If a future upgrade starts compiling a package, look for an older version with a `manylinux_2_28` (or lower) wheel.
 - **`pip` must stay under `[pypi-dependencies]`.** The `kernels` task needs it. The conda version brings in setuptools 84, but vLLM 0.36.0 needs a version below 81.
 - **Module leakage:** cluster modules can put other Python packages on the path. `pixi.toml` clears `PYTHONPATH`, but still run `module purge` first.
 - **CUDA and glibc settings** are in the `platforms` entry of `pixi.toml`, replacing the deprecated `[system-requirements]` table.
@@ -190,11 +188,12 @@ In `eval/`, with its own pixi environment. Run these from `eval/`:
 
 | Command | What it does |
 |---|---|
-| `pixi run test` | Runs the 31 tests |
+| `pixi run test` | Runs the 38 tests |
 | `pixi run baseline` | Runs the 8 saved cloud responses and compares the counts with "Baseline results" |
 | `pixi run generate` | Requests replies from the models in `config.toml`. Options: `--models`, `--scenarios`, `--repeats` (default 5), `--force` |
 | `pixi run retry` | Runs each reply on image 10, and sends any error back to the model for one more try. Needs the model server. Options: `--models`, `--scenarios`, `--force` |
-| `pixi run evaluate` | Runs every saved reply on all 10 images in both channel orders. Shows the counts beside the baselines, whether each table names the right file, the error messages, and how many scripts ran before and after a retry |
+| `pixi run evaluate` | Runs every saved cell counting reply on all 10 images in both channel orders. Shows the counts beside the baselines, whether each table names the right file, the error messages, and how many scripts ran before and after a retry |
+| `pixi run tasks` | Runs every saved reply to a coding task against its hidden checks. Shows how many were solved, silently wrong or failed with an error |
 | `pixi run sheet` | Puts the overlays in `results/contact_sheet.html`, for a person to judge. Shows images 10 and 16 unless given `--images 10 13` or `--images all` |
 
 | File | Purpose |
@@ -205,6 +204,8 @@ In `eval/`, with its own pixi environment. Run these from `eval/`:
 | `retry.py`, `prompts/retry.md` | Saves second tries as `responses/<name>__retry.json` and `.py`, with the error that was sent |
 | `runner.py` | Runs each script in a sandbox with a timeout |
 | `harness.py` | Runs inside the sandbox. Behaves like a notebook cell and captures output, tables and figures |
+| `tasks/<name>/` | One coding task: `prompt.md`, hidden checks in `check.py`, a `reference` solution and, for a bug fix, `broken.py` |
+| `task_harness.py`, `evaluate_tasks.py` | Run a task's checks inside the sandbox, and report the results |
 | `counts.py` | Finds the cell count in Markdown tables, HTML tables or, failing that, loose text |
 | `contact_sheet.py` | Builds the overlay page from the results of `evaluate` and `baseline` |
 | `fetch_data.py` | Downloads the 10 images, pinned to one commit and checked by hash |
@@ -220,7 +221,24 @@ Images go in `eval/data/` and outputs in `eval/results/`. Git ignores both.
 - `evaluate`: ran all 38 replies, and every count came from a table.
 - `sheet`: the user opened the page made from the real results.
 
-**On the Windows PC**, only `test_counts`, `test_generate` and `test_retry` run without extra packages. The user declined an install of scikit-image and other packages there, so test the rest on the cluster.
+**On the Windows PC**, use the user's `testing/` environment, which has the same main package versions as `eval/`. Do not use environments from their other repos, or install packages without asking. From `eval/`:
+
+```bash
+../testing/.pixi/envs/default/python.exe -m unittest test_counts test_generate test_report test_retry test_tasks
+```
+
+All 27 of these pass. `test_runner` needs `bwrap`, so run it on the cluster. The new sandbox code for tasks (`run_task`, and the shared `run_sandboxed`) has only been tested as far as Windows allows.
+
+### Coding tasks
+
+To add one, make a folder in `eval/tasks/` and add it to `config.toml` as a scenario with `task = "tasks/<name>"`, plus `language = "bash"` if needed. `test_tasks.py` then checks that the reference passes every check. For a bug fix, it also checks that `broken.py` fails with a wrong answer.
+
+- **`check.py`** has functions named `check_*`. Each gets the imported solution, or its path for Bash. A failed `assert` counts as a wrong answer, and any other exception as an error.
+- **Results are kept separate:** `solved` (passed everything), `silent` (wrong with no error), `error`, `timeout` and `no code`.
+- **`{code}` in a prompt** becomes `broken.py` without its first line, which records the source.
+- **`retry` skips tasks.** What a model may be told about hidden checks has not been decided.
+- **Default runs include tasks:** `generate` asks for all scenarios unless given `--scenarios`.
+- **Test the checks too:** 11 plausible mistakes were made in the reference solutions, and all were caught. Do the same for new tasks.
 
 Decisions to keep:
 
@@ -257,7 +275,7 @@ Suggested 30 December 2026, **not agreed or built**. The user paused before deci
 
 ### Agreed tasks from the user's repos
 
-From reading seven public repos the user listed, 31 December 2026: `gpu-benchmark`, `cpu-profiling` and `IAClassLibrary` (github.com/djpbarry), and `CellSurvey`, `IDR-Training-Data`, `Data-Prospector` and `flag-qc` (github.com/FrancisCrickInstitute). **The user agreed the list the same day. Nothing is built yet.** Their LLM use is mostly small Python tools around image analysis and Slurm, bug fixes, tests, and documentation, plus Java in `IAClassLibrary`. Each task below can be checked automatically with tests the model does not see. For bug fixes, give the model the code from before the fix.
+From reading seven public repos the user listed, 31 December 2026: `gpu-benchmark`, `cpu-profiling` and `IAClassLibrary` (github.com/djpbarry), and `CellSurvey`, `IDR-Training-Data`, `Data-Prospector` and `flag-qc` (github.com/FrancisCrickInstitute). **The user agreed the list the same day. Tasks 1, 2, 7 and 9 are built, as `sacct`, `array_ranges`, `csv_header` and `markdown_list`.** Their LLM use is mostly small Python tools around image analysis and Slurm, bug fixes, tests, and documentation, plus Java in `IAClassLibrary`. Each task below can be checked automatically with tests the model does not see. For bug fixes, give the model the code from before the fix.
 
 | # | Task | Source | Type |
 |---|---|---|---|
@@ -274,7 +292,7 @@ From reading seven public repos the user listed, 31 December 2026: `gpu-benchmar
 
 - **Task 10** is a likely bug in the user's current code. For 1, 2, 3, 4, 5 with a window of 1, `Smoother.smoothData` gives 5.0 for the last value. A centred average, as used at the start, would give 4.5. It affects the last `window` points of each series, `TrajectoryAnalysis` uses it, and `SmootherTest` expects 5.0. Found by reproducing the logic in Python, not by running the Java. The user has been told, and that repo has not been changed.
 - **Task 10 also needs** Java and commons-math3 in the evaluation environment.
-- **What building them involves:** the runner only knows cell counting, so it needs per-task prompts, input files and hidden tests, all run in the same sandbox. Check each task's tests against the user's own code first. For fixes, the tests must fail on the old code and pass on the fixed code.
+- **Building the rest:** see "Coding tasks". Tasks 4 and 6 may need input files, which the framework does not copy into the sandbox yet. Check each task's tests against the user's own code first. For fixes, the tests must fail on the old code and pass on the fixed code.
 - **`IDR-Training-Data`** mostly needs a live OMERO server, so it is a poor source of tasks for a sandbox with no network.
 - The repos are public, so a model could have seen the older ones in training.
 
@@ -283,7 +301,7 @@ From reading seven public repos the user listed, 31 December 2026: `gpu-benchmar
 - Accuracy scoring against manual counts
 - Checks that replies follow the instructions, apart from the filename, and a summary of consistency across repeats
 - Anthropic support in `generate.py`. Mistral and DeepSeek use OpenAI-compatible APIs but are not configured or tested
-- A way to add tasks other than cell counting, and the ten agreed tasks
+- Tasks 3, 4, 5, 6, 8 and 10 of the agreed list, and retries for tasks
 - Slurm batch scripts
 - The final report
 

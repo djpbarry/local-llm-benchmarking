@@ -56,13 +56,15 @@ def main():
     check_names(parser, args, config)
 
     models = {m["id"]: m for m in config["models"] if not args.models or m["id"] in args.models}
+    # Tasks are not retried yet: what the model may be told about hidden checks is undecided
+    tasks = {s["name"] for s in config["scenarios"] if "task" in s}
     originals = {}
     for path in sorted(RESPONSES_DIR.glob("*.json")):
         name = path.stem
         if name.endswith(RETRY_SUFFIX):
             continue
         reply = json.loads(path.read_text(encoding="utf-8"))
-        if reply["model_id"] not in models or not reply["code"]:
+        if reply["model_id"] not in models or not reply["code"] or reply["scenario"] in tasks:
             continue
         if args.scenarios and reply["scenario"] not in args.scenarios:
             continue

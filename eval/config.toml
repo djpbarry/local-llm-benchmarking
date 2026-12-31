@@ -112,3 +112,22 @@ prompt_file = "prompts/clarified.md"
 [[scenarios]]
 name = "corrected"     # states the array shape and what the nuclei look like
 prompt_file = "prompts/corrected.md"
+
+# Coding tasks. Each folder holds the prompt, hidden checks and a reference solution
+
+[[scenarios]]
+name = "sacct"           # write: parse Slurm's durations and memory
+task = "tasks/sacct"
+
+[[scenarios]]
+name = "array_ranges"    # write: turn numbers into a Slurm array range
+task = "tasks/array_ranges"
+language = "bash"
+
+[[scenarios]]
+name = "csv_header"      # fix: a short CSV header silently shifts the columns
+task = "tasks/csv_header"
+
+[[scenarios]]
+name = "markdown_list"   # fix: list items run together in a report
+task = "tasks/markdown_list"

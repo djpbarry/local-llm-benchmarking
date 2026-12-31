@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 from fetch_data import DATA_DIR
-from runner import run_one
+from runner import HERE, run_one, run_task
 
 TABLE = "'| Filename | Number of cells |\\n|---|---|\\n| x.tif | 7 |'"
 
@@ -97,6 +97,20 @@ class Runner(unittest.TestCase):
         finally:
             del os.environ["FAKE_API_KEY"]
         self.assertEqual(record["status"], "ok", record)
+
+    def test_tasks_run_in_the_sandbox(self):
+        cases = {
+            ".sh": ("array_ranges", (HERE / "tasks/array_ranges/reference.sh").read_text(), "ok"),
+            ".py": ("sacct", "while True: pass", "timeout"),
+        }
+        for suffix, (task, code, want) in cases.items():
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / f"reply{suffix}"
+                path.write_text(code)
+                record = run_task(path, HERE / "tasks" / task, Path(tmp) / "out", timeout=20)
+            self.assertEqual(record["status"], want, record)
+            if want == "ok":
+                self.assertEqual({c["status"] for c in record["checks"].values()}, {"pass"}, record)
 
 
 if __name__ == "__main__":

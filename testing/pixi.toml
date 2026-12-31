@@ -1,0 +1,27 @@
+[workspace]
+authors = ["Dave Barry <davejpbarry@gmail.com>"]
+version = "0.1.0"
+name = "llm-testing"
+channels = ["conda-forge"]
+platforms = ["win-64"]
+
+[tasks]
+
+# For trying out eval/ on the Windows PC. Versions follow eval/pixi.lock.
+# The sandbox needs bwrap, so the runner itself is still tested on the cluster
+[dependencies]
+python = "3.12.*"
+numpy = "2.5.*"
+scipy = "1.18.*"
+pandas = "3.1.*"
+scikit-image = "0.26.0.*"
+matplotlib-base = "3.11.*"
+ipython = "9.19.*"
+tifffile = "*"
+imagecodecs = "*"
+tabulate = "*"
+jinja2 = "*"
+
+[activation.env]
+PYTHONPATH = ""
+PYTHONNOUSERSITE = "1"
