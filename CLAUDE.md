@@ -2,9 +2,15 @@
 
 ## Goal
 
-Find out whether open-weight models that could run on a home PC are good enough for small, well-specified coding and data analysis tasks. Claude or DeepSeek would still do the planning and broader work.
+Find out whether open-weight models are good enough, and quick enough, for small, well-specified coding and data analysis tasks, on the user's work cluster or on a home PC. Claude or DeepSeek would still do the planning and broader work.
 
 The aim is to **depend less on individual providers**, not to save money. The results will also inform the choice of GPU for a new home PC. The user does not want to spend thousands on a card, so 16GB or 24GB is the realistic range.
+
+**Change of emphasis, 31 December 2026.** After seeing how long `xhigh` replies take, the user said that waiting 6-15 minutes per reply on a home card is not feasible for day-to-day work. They see running open models on the cluster as a reasonable compromise, mainly because **it can work on several tasks in parallel**. They also want the results to be useful to share with colleagues. So:
+
+- Report waiting time beside quality for every model and setting.
+- Look for settings that are both quick and safe, not just the most reliable one.
+- Measure how many requests the A100 can handle at once before each one slows down.
 
 Two parts to build:
 
@@ -17,14 +23,14 @@ Last updated 31 December 2026.
 
 **In progress:**
 
-- **Compressed Qwen files and two other models:** on 31 December the 11GB Qwen file loaded in llama.cpp on the A100. The replies had been requested from the user but not yet reported back.
-- **Ten new tasks from the user's repos:** the task framework and four tasks (1, 2, 7 and 9) are built and tested on the Windows PC, but not yet on the cluster. No model has tried them.
+- **Compressed Qwen files and two other models:** all 35 `xhigh` replies and 5 retries from the 11GB Qwen file are in git. The user has started `evaluate` and `tasks`, but has not reported the results. See "Qwen3.8 27B, 3.2-bit".
+- **Ten new tasks from the user's repos:** the task framework and four tasks (1, 2, 7 and 9) are built, and their tests pass on the cluster.
 
 **Working on the cluster:**
 
 - vLLM serves Qwen3.8 27B at full precision on the A100.
-- The first 31 evaluation tests passed on 31 December, and `baseline` matches all 80 channels-last counts.
-- `generate`, `retry` and `evaluate` work. There are 38 Qwen replies in git: 15 at low effort, 15 at `xhigh` and 8 retries. All have been evaluated.
+- All 38 evaluation tests passed on 31 December, and `baseline` matches all 80 channels-last counts.
+- `generate`, `retry` and `evaluate` work. The 38 full-precision Qwen replies in git (15 at low effort, 15 at `xhigh` and 8 retries) have been evaluated.
 - `sheet` works. The user has opened the contact sheet and looked at image 10.
 
 **Main finding so far:** `xhigh` effort plus one retry gives 14 of 15 working scripts with plausible counts, for about 8 times the tokens of low effort. Low effort stays at 10 of 15 plausible, plus 2 that silently use the wrong channel. This is one model on one task, and accuracy has not been measured. See "Local model results".
@@ -33,12 +39,15 @@ The three `pixi.lock` files used on the cluster are in git, so later runs use th
 
 **Next steps:**
 
-1. Run the compressed models, starting with the 11GB file. See "Serving compressed models". Then compare them with 10 of 15 first time and 14 of 15 after a retry.
-2. On the cluster, run `pixi run test` (now 38 tests) and `pixi run baseline`, because `runner.py` has changed. Then collect replies to the four new tasks, and build the other six.
-3. Get the user's manual counts, then add accuracy scoring. Start with image 16, and count without looking at the contact sheet, which shows the models' counts. The user has seen the sheet, at least for image 10.
-4. Have the user judge the other overlays in the contact sheet, especially image 16.
-5. Ask whether to build the function lookup tool and add `medium` effort. See "Proposed next experiments".
-6. See "Not built yet" for the rest.
+1. Record the `evaluate` and `tasks` results for the 11GB file at `xhigh`.
+2. With the same server, collect replies at low and `medium` effort (`qwen3.8-27b-3.2bit-low` and `-medium`).
+3. Run Qwen4 35B-A3B (`serve-qwen4`), which should be much faster. Muse Glimmer comes after it.
+4. Measure speed properly: one request at a time, then more at once. Also try speculative decoding.
+5. Build the other six tasks, and make them harder than the first four.
+6. Get the user's manual counts, then add accuracy scoring. Start with image 16, and count without looking at the contact sheet, which shows the models' counts. The user has seen the sheet, at least for image 10.
+7. Have the user judge the other overlays in the contact sheet, especially image 16.
+8. Ask whether to build the function lookup tool. See "Proposed next experiments".
+9. See "Not built yet" for the rest.
 
 The user runs all cluster commands and pastes back the output. They sync code with git: commit and push from the Windows PC, then pull on the cluster.
 
@@ -101,7 +110,7 @@ Then, in another terminal on the same node, from `eval/`, use the matching ID:
 
 | Serve task | `--models` ID | Download |
 |---|---|---|
-| `serve-qwen-11gb` | `qwen3.8-27b-3.2bit-xhigh` | 11GB |
+| `serve-qwen-11gb` | `qwen3.8-27b-3.2bit-xhigh`, `-medium` or `-low` | 11GB |
 | `serve-qwen-13gb` | `qwen3.8-27b-3.8bit-xhigh` | 13GB |
 | `serve-muse` | `muse-glimmer-1.5-q4-xhigh` | 16GB |
 | `serve-qwen4` | `qwen4-35b-a3b-iq4-xhigh` | 32GB |
@@ -177,10 +186,10 @@ Looked up 30 December 2026. **Published figures, not our own tests.** Probably y
 
 - **Source:** https://byteshape.com/blogs/Qwen3.8-27B/. ByteShape makes these files, so its quality scores are not independent. They cover general benchmarks, not image analysis. Speeds are for one request without speculative decoding, which it says adds 1.4-1.8 times.
 - **Independent speed test:** a larger 16.7GiB file on an RTX 3090 ran at 40 tok/s at 4k context and 34 at 64k, using about 22GB (https://www.hardware-corner.net/qwen3-8-27b-hardware-tests/).
-- **Context memory (our estimate from the model's config):** 64KiB per token at 16-bit, so 2GiB for 32k and 4GiB for 64k. Allow about 1GiB more for overheads, plus whatever the desktop uses. The longest `xhigh` reply was 29,728 tokens, so allow at least 40k.
-- **Fit:** on 16GB, the 3.23-bit file should fit with 40-48k context, and the 3.84-bit file would be very tight. Both fit easily on 24GB.
+- **Context memory (our estimate from the model's config):** 64KiB per token at 16-bit, so 2GiB for 32k and 4GiB for 64k. Allow about 1GiB more for overheads, plus whatever the desktop uses. The longest `xhigh` reply was 40,813 tokens (11GB file, `sacct` task), so allow about 48k at that effort.
+- **Fit:** on 16GB, the 3.23-bit file should fit with 40-48k context, which is only just enough for `xhigh`, and the 3.84-bit file would be very tight. Both fit easily on 24GB.
 - **UK prices, 30 December 2026** (specprice.co.uk): RTX 5060 Ti 16GB £717 new, RTX 5070 Ti 16GB £1,289 new, RTX 3090 24GB about £1,250 used. No new 24GB consumer card was in stock at the shops it tracks.
-- **Test agreed, not yet run:** both files on the A100 with llama.cpp, using the same prompts, repeats, `xhigh` effort and retry. Compare with 10 of 15 first time and 14 of 15 after a retry. This tests quality, not home speed.
+- **Test agreed, 11GB file in progress:** both files on the A100 with llama.cpp, using the same prompts, repeats, `xhigh` effort and retry. Compare with 10 of 15 first time and 14 of 15 after a retry. This tests quality, not home speed.
 
 ## Evaluation code
 
@@ -267,10 +276,10 @@ Investigated 30 December 2026, **not done**. `serve` and `eval` could be two env
 
 ### Proposed next experiments
 
-Suggested 30 December 2026, **not agreed or built**. The user paused before deciding.
+Suggested 30 December 2026. **Only `medium` effort has been agreed.**
 
 - **Function lookup tool:** let the model ask for the real signature and documentation of a function in the installed libraries, or be told that it does not exist. No internet is needed. 7 of the 8 first-try crashes were wrong function names or misused `label()` calls. The server already has tool calls turned on, but they have not been tested. Run lookups in the sandbox or the `eval` environment, never in vLLM's. Report the results separately, because the cloud baselines had no tools.
-- **`medium` effort:** needs only a new entry in `config.toml`, copied from the `low` one with `reasoning_effort = "medium"`, and a new `id`. It might give most of the reliability of `xhigh` for fewer tokens.
+- **`medium` effort:** agreed and configured for the 11GB file on 31 December, but not yet run. It might give most of the reliability of `xhigh` for fewer tokens.
 - **Up to three retries:** `retry.py` allows one. Two of the four scripts that still fail have a second error that the first one hid.
 
 ### Agreed tasks from the user's repos
@@ -435,6 +444,18 @@ The causes of the crashes are confirmed by the error messages. The rest come fro
 - **Image 16** now ranges from 24 to 40 at `xhigh`. The gap comes from how small objects are treated, so manual counts are needed to judge it.
 - **`xhigh` retries were short:** 1,336-6,263 tokens, taking 49-225 seconds.
 
+### Qwen3.8 27B, 3.2-bit (11GB file), xhigh reasoning effort
+
+31 December 2026, with llama.cpp on the A100. **Provisional:** from the `generate` and `retry` output and from reading the code. Replace this with the `evaluate` and `tasks` results.
+
+- **Cell counting:** 10 of 15 scripts ran on image 10 first time, the same as at full precision. All 5 failures were retried. `clarified` 05 should still fail, because it uses `labels, n = label(...)` without `return_num=True`. So 14 of 15 is likely after a retry.
+- **Causes of failure:** three wrong library calls, a missing NumPy import, and `cv2`, which is not installed and which the prompt does not rule out.
+- **Channel order:** all scripts pick the right channel, and all the `specific` and `clarified` ones allow for either order.
+- **New tasks:** all 20 replies look right on reading. If so, these four tasks are too easy to separate models.
+- **Tokens, cell counting:** median 15,217 per first reply, and mean 21,332 with retries, against 14,761 and 16,558 at full precision.
+- **Waiting time:** median 474 seconds for cell counting. By task, the medians were 370 (`array_ranges`), 716 (`markdown_list`), 785 (`sacct`) and 935 (`csv_header`). The longest took 1,297 seconds.
+- **Speed:** 27-33 tokens per second per request with 4 at once. So the A100 with llama.cpp is no quicker for one reply than the published 33 for an RTX 5060 Ti. The wait comes from the number of reasoning tokens. The cluster's advantage is running requests in parallel.
+
 ## What to build
 
 This is the original specification. See "Not built yet" for what remains.
@@ -485,8 +506,9 @@ Counting nuclei is short and standard, so good models may all pass. Design the r
 
 - One command evaluates a running local model, and the results appear beside the cloud baselines.
 - Adding a model or task only needs a config change and, for a task, its prompt and checks.
-- A short report says which kinds of task are safe to give a local model, which are not, and how much 4-bit quantisation costs in quality.
-- The report says whether a 16GB or 24GB card would be enough, or that neither is worthwhile.
+- A short report, suitable for sharing with colleagues, says which kinds of task are safe to give a local model, which are not, and how much 4-bit quantisation costs in quality.
+- The report compares quality and waiting time for each model and setting, with silent errors shown separately.
+- The report says whether a 16GB or 24GB card would be enough, or that neither is worthwhile, and whether running models on the cluster is practical.
 
 ## Working with the user
 

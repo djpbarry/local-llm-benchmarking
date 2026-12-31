@@ -53,6 +53,40 @@ top_k = 20
 min_p = 0.0
 
 [[models]]
+id = "qwen3.8-27b-3.2bit-low"
+base_url = "http://127.0.0.1:8000/v1"
+model = "qwen3.8-27b-3.23bpw"
+quantisation = "GGUF IQ3_S 3.23 bits (byteshape), 11.0GB"
+reasoning = "low"
+timeout = 3600
+concurrency = 4
+seeded = true
+[models.params]
+max_tokens = 49152
+temperature = 1.0
+top_p = 0.95
+top_k = 20
+min_p = 0.0
+chat_template_kwargs = { reasoning_effort = "low" }
+
+[[models]]
+id = "qwen3.8-27b-3.2bit-medium"
+base_url = "http://127.0.0.1:8000/v1"
+model = "qwen3.8-27b-3.23bpw"
+quantisation = "GGUF IQ3_S 3.23 bits (byteshape), 11.0GB"
+reasoning = "medium"
+timeout = 3600
+concurrency = 4
+seeded = true
+[models.params]
+max_tokens = 49152
+temperature = 1.0
+top_p = 0.95
+top_k = 20
+min_p = 0.0
+chat_template_kwargs = { reasoning_effort = "medium" }
+
+[[models]]
 id = "qwen3.8-27b-3.8bit-xhigh"
 base_url = "http://127.0.0.1:8000/v1"
 model = "qwen3.8-27b-3.84bpw"
