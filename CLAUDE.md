@@ -235,7 +235,7 @@ Images go in `eval/data/` and outputs in `eval/results/`. Git ignores both.
 ../testing/.pixi/envs/default/python.exe -m unittest test_counts test_generate test_report test_retry test_tasks
 ```
 
-That environment was missing from the PC on 31 December 2026 (evening), and the user is setting it up. All 27 of these passed before that. `test_runner` needs `bwrap`, so run it on the cluster. The new sandbox code for tasks (`run_task`, and the shared `run_sandboxed`) now works on the cluster: `tasks` ran all 20 replies.
+All 27 of these pass. `test_runner` needs `bwrap`, so run it on the cluster. The new sandbox code for tasks (`run_task`, and the shared `run_sandboxed`) now works on the cluster: `tasks` ran all 20 replies.
 
 ### Coding tasks
 
