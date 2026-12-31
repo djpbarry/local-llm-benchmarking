@@ -32,6 +32,11 @@ class Main(unittest.TestCase):
         seen = []
 
         class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b'{"data": [{"id": "org/m"}]}')
+
             def do_POST(self):
                 seen.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
                 reply = {
@@ -73,7 +78,7 @@ class Main(unittest.TestCase):
             threading.Thread(target=server.serve_forever, daemon=True).start()
             config = {
                 "models": [{
-                    "id": "m", "base_url": f"http://127.0.0.1:{server.server_port}/v1",
+                    "id": "m", "model": "org/m", "base_url": f"http://127.0.0.1:{server.server_port}/v1",
                     "timeout": 10, "concurrency": 2,
                 }],
                 "scenarios": [{"name": "s"}],
@@ -90,6 +95,10 @@ class Main(unittest.TestCase):
                 self.assertEqual((folder / "bad__retry.py").read_text(), "fixed = 1\n")
                 self.assertFalse((folder / "good__retry.json").exists())
                 self.assertTrue((folder / "bad.json").exists())
+                other = config["models"][0] | {"model": "org/other"}
+                self.assertIn("not org/other", generate.wrong_server(other))
+                self.assertEqual(generate.request_all(other, [("wrong", self.fail)]), 1)
+                self.assertFalse((folder / "wrong.json").exists())
                 retry.main()  # "bad" already has a retry, so nothing is sent
                 generate.save_reply("bad", first)  # a new reply makes the retry out of date
                 self.assertFalse((folder / "bad__retry.json").exists())

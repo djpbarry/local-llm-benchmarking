@@ -33,6 +33,74 @@ temperature = 1.0
 top_p = 0.95
 top_k = 20
 
+# The rest are served by llama.cpp (see ../llama/pixi.toml), one at a time, so use
+# --models. min_p = 0 turns off a cut-off that llama.cpp applies by default but vLLM does not.
+
+[[models]]
+id = "qwen3.8-27b-3.2bit-xhigh"
+base_url = "http://127.0.0.1:8000/v1"
+model = "qwen3.8-27b-3.23bpw"
+quantisation = "GGUF IQ3_S 3.23 bits (byteshape), 11.0GB"
+reasoning = "xhigh (model default)"
+timeout = 3600
+concurrency = 4
+seeded = true
+[models.params]
+max_tokens = 49152
+temperature = 1.0
+top_p = 0.95
+top_k = 20
+min_p = 0.0
+
+[[models]]
+id = "qwen3.8-27b-3.8bit-xhigh"
+base_url = "http://127.0.0.1:8000/v1"
+model = "qwen3.8-27b-3.84bpw"
+quantisation = "GGUF IQ4_XS 3.84 bits (byteshape), 13.1GB"
+reasoning = "xhigh (model default)"
+timeout = 3600
+concurrency = 4
+seeded = true
+[models.params]
+max_tokens = 49152
+temperature = 1.0
+top_p = 0.95
+top_k = 20
+min_p = 0.0
+
+[[models]]
+id = "muse-glimmer-1.5-q4-xhigh"
+base_url = "http://127.0.0.1:8000/v1"
+model = "muse-glimmer-1.5-30b-q4"
+quantisation = "GGUF UD-Q4_K_XL (unsloth), 15.7GB"
+reasoning = "xhigh (model default)"
+timeout = 3600
+concurrency = 4
+seeded = true
+[models.params]
+max_tokens = 49152
+temperature = 1.0
+top_p = 0.95
+top_k = 64
+min_p = 0.0
+
+[[models]]
+id = "qwen4-35b-a3b-iq4-xhigh"
+base_url = "http://127.0.0.1:8000/v1"
+model = "qwen4-35b-a3b-iq4"
+quantisation = "GGUF UD-IQ4_XS (unsloth), 20.5GB plus 11.5GB n-gram table"
+reasoning = "xhigh"
+timeout = 3600
+concurrency = 4
+seeded = true
+[models.params]
+max_tokens = 49152
+temperature = 1.0
+top_p = 0.95
+top_k = 20
+min_p = 0.0
+chat_template_kwargs = { reasoning_effort = "xhigh" }    # its own default is high
+
 [[scenarios]]
 name = "specific"      # the original prompt, unchanged
 prompt_file = "prompts/specific.md"

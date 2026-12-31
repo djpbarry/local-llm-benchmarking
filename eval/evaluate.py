@@ -43,7 +43,7 @@ def print_rows(records, names, stems):
         # Results saved before this check was added have no "filename_ok"
         checks = [r["filename_ok"] for r in last if r.get("filename_ok") is not None]
         named = f"{sum(checks)}/{len(checks)}" if checks else "-"
-        print(f"{name:<46}{counts}{same:>7}{silent:>8}{named:>8}")
+        print(f"{name:<48}{counts}{same:>7}{silent:>8}{named:>8}")
 
 
 def retry_summary(replies, records):
@@ -92,7 +92,7 @@ def main():
     print("10 counts were unchanged, 'silent' how many changed or vanished without an error.")
     print("The corrected prompt says channels are last, so do not hold those two against it.")
     print("'file' is how many successful channels-last runs put the right filename in the table.\n")
-    print(f"{'reply':<46}" + "".join(f"{s[-2:]:>8}" for s in stems) + f"{'same':>7}{'silent':>8}{'file':>8}")
+    print(f"{'reply':<48}" + "".join(f"{s[-2:]:>8}" for s in stems) + f"{'same':>7}{'silent':>8}{'file':>8}")
     print_rows(records, with_code, stems)
     baseline = results / "baseline" / "runs.jsonl"
     if baseline.exists():

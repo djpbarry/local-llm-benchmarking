@@ -99,7 +99,7 @@ def main():
         if jobs:
             failures += request_all(model, jobs)
     if failures:
-        raise SystemExit(f"{failures} requests failed; run again to retry them")
+        raise SystemExit(f"{failures} requests failed or were skipped; run again to retry them")
 
 
 if __name__ == "__main__":

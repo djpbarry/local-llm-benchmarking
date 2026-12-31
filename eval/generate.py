@@ -13,6 +13,7 @@ import re
 import time
 import tomllib
 import urllib.error
+import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
@@ -51,6 +52,25 @@ def post_json(url, body, api_key, timeout):
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode(errors="replace")[:500]
         raise RuntimeError(f"HTTP {exc.code}: {detail}") from None
+
+
+def wrong_server(model):
+    """Why a local server cannot be used for this model, or None if it can.
+
+    llama.cpp answers whatever model name it is sent, so without this check
+    replies could be saved under the wrong model.
+    """
+    if urllib.parse.urlsplit(model["base_url"]).hostname not in ("127.0.0.1", "localhost"):
+        return None
+    url = model["base_url"].rstrip("/") + "/models"
+    try:
+        with urllib.request.urlopen(url, timeout=30) as response:
+            serving = [m["id"] for m in json.loads(response.read())["data"]]
+    except (OSError, ValueError, KeyError) as exc:
+        return f"no answer from {url} ({exc})"
+    if model["model"] not in serving:
+        return f"the server is running {', '.join(serving)}, not {model['model']}"
+    return None
 
 
 def ask(model, body):
@@ -110,6 +130,9 @@ def save_reply(name, record):
 def request_all(model, jobs):
     """Run (name, function returning a record) jobs. Return how many failed."""
     print(f"{model['id']}: {len(jobs)} replies to request", flush=True)
+    if jobs and (problem := wrong_server(model)):
+        print(f"  SKIPPED: {problem}", flush=True)
+        return len(jobs)
 
     def work(job):
         name, get_record = job
@@ -176,7 +199,7 @@ def main():
                     ))
         failures += request_all(model, jobs)
     if failures:
-        raise SystemExit(f"{failures} requests failed; run again to retry them")
+        raise SystemExit(f"{failures} requests failed or were skipped; run again to retry them")
 
 
 if __name__ == "__main__":

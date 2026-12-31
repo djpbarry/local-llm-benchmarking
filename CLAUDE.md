@@ -13,9 +13,14 @@ Two parts to build:
 
 ## Current state
 
-Last updated 30 December 2026.
+Last updated 31 December 2026.
 
-**Paused by the user on 30 December 2026.** No work is half-finished. It is not known whether the vLLM server was stopped, so check before starting another.
+**Paused by the user on 31 December 2026**, with two pieces of work ready to pick up:
+
+- **Compressed Qwen files and two other models:** the code is written, but nothing in `llama/` has run on the cluster yet.
+- **Ten new tasks from the user's repos:** the user has agreed the list, but nothing is built.
+
+It is not known whether the vLLM server was stopped, so check before starting another.
 
 **Working on the cluster:**
 
@@ -26,15 +31,16 @@ Last updated 30 December 2026.
 
 **Main finding so far:** `xhigh` effort plus one retry gives 14 of 15 working scripts with plausible counts, for about 8 times the tokens of low effort. Low effort stays at 10 of 15 plausible, plus 2 that silently use the wrong channel. This is one model on one task, and accuracy has not been measured. See "Local model results".
 
-Both `pixi.lock` files, made on the cluster, are in git, so later runs use the same package versions.
+All three `pixi.lock` files are in git, so later runs use the same package versions. The root and `eval/` ones were made on the cluster, and the `llama/` one on the Windows PC.
 
 **Next steps:**
 
-1. Get the user's manual counts, then add accuracy scoring. This is the most useful missing piece. If time is short, start with image 16, and count without looking at the contact sheet, which shows the models' counts. The user has now seen the sheet, at least for image 10.
-2. Have the user judge the other overlays in the contact sheet, especially image 16.
-3. Ask whether to test the 11GB and 13GB files on the A100. This decides between a 16GB and a 24GB card. See "Can Qwen3.8 27B run on a home card?".
-4. Ask whether to build the function lookup tool and add `medium` effort. See "Proposed next experiments".
-5. See "Not built yet" for the rest.
+1. Run the compressed models, starting with the 11GB file. See "Serving compressed models". Then compare them with 10 of 15 first time and 14 of 15 after a retry.
+2. Build a way to add tasks, then the ten in "Agreed tasks from the user's repos".
+3. Get the user's manual counts, then add accuracy scoring. Start with image 16, and count without looking at the contact sheet, which shows the models' counts. The user has seen the sheet, at least for image 10.
+4. Have the user judge the other overlays in the contact sheet, especially image 16.
+5. Ask whether to build the function lookup tool and add `medium` effort. See "Proposed next experiments".
+6. See "Not built yet" for the rest.
 
 The user runs all cluster commands and pastes back the output. They sync code with git: commit and push from the Windows PC, then pull on the cluster.
 
@@ -83,6 +89,31 @@ pixi run serve         # Qwen/Qwen3.8-27B
 
 Test from the same node with `curl http://127.0.0.1:8000/v1/models`. The API is OpenAI-compatible, at `http://127.0.0.1:8000/v1/chat/completions`.
 
+### Serving compressed models
+
+vLLM cannot run the GGUF files a home PC would use, so `llama/` has its own pixi environment with llama.cpp (build 13842, CUDA 12.9 version). **It resolves for the cluster's platform but has not been installed or run there.** Stop vLLM first, then from `llama/`:
+
+```bash
+pixi install
+pixi run check             # should list the A100
+pixi run serve-qwen-11gb   # or serve-qwen-13gb, serve-muse, serve-qwen4
+```
+
+Then, in another terminal on the same node, from `eval/`, use the matching ID:
+
+| Serve task | `--models` ID | Download |
+|---|---|---|
+| `serve-qwen-11gb` | `qwen3.8-27b-3.2bit-xhigh` | 11GB |
+| `serve-qwen-13gb` | `qwen3.8-27b-3.8bit-xhigh` | 13GB |
+| `serve-muse` | `muse-glimmer-1.5-q4-xhigh` | 16GB |
+| `serve-qwen4` | `qwen4-35b-a3b-iq4-xhigh` | 32GB |
+
+- **Wrong model:** llama.cpp answers whatever model name it is sent. `generate` and `retry` therefore check `/v1/models` on local servers, and skip a model that is not running. Keep `--alias` the same as `model` in `config.toml`.
+- **Sampling:** llama.cpp uses `min_p` 0.05 by default and vLLM uses none, so `config.toml` sets it to 0.
+- **Chat template:** the one in the byteshape files gives the same prompt as the original for our requests, and also defaults to `xhigh`.
+- **Different server:** a small difference from the vLLM results could come from llama.cpp, not compression. If the results are clearly worse, run a 16-bit or 8-bit GGUF as a control.
+- **Sample size:** with 15 replies, only a large drop will be visible.
+
 ### What has been tested
 
 On the cluster, 29 December 2026, with vLLM 0.36.0, PyTorch 2.14.0 (CUDA 13.0) and `llguidance` 1.6.1:
@@ -110,19 +141,22 @@ Not tested: structured output, tool calls, long contexts, any other large model,
 
 ## Models to test
 
-| Model | Why |
-|---|---|
-| Qwen3.8 27B (`Qwen/Qwen3.8-27B`) | Strong all-rounder for its size |
-| Qwen 35B-A3B (3.6 or 4) | Mixture of experts, so it copes better with a 16GB card plus system RAM |
-| Devstral Small 2 24B (Mistral) | Avoids swapping one dependency for another |
-| Gemma 4 31B (Google) | Same reason |
+Checked on Hugging Face, 31 December 2026. The Qwen and Muse Glimmer models are Apache 2.0. The other licences have not been checked.
 
-Only the first ID has been checked. Look up the others on Hugging Face, along with the correct vLLM options for each. The reasoning and tool-call parsers in `pixi.toml` are specific to Qwen.
+| Model | Why | Status |
+|---|---|---|
+| Qwen3.8 27B | Best results so far. Often ranked first for 24GB | Tested at full precision. Compressed files configured |
+| Muse Glimmer 1.5 30B (Meta, December 2026) | Different provider, built for coding. Its 15.7GB file is close to Meta's own 4-bit version. For 24GB | Configured |
+| Qwen4 35B-A3B (December 2026) | Mixture of experts, so much faster. 20.5GB, plus an 11.5GB table that can stay on disk or in RAM. For 24GB; 16GB needs 2-bit files | Configured |
+| Gemma 4 31B (Google) | Different provider. Google's own 4-bit file is 17.7GB. For 24GB | Second round |
+| Devstral Small 2 24B (Mistral) | Different provider, and fits 16GB (10-12GB files). A year old | Second round |
+
+The reasoning and tool-call parsers in the root `pixi.toml` are specific to Qwen.
 
 Test each model in two forms:
 
 1. **Full precision**, or the highest that fits in 80GB, to see the model at its best.
-2. **4-bit**, because that is what would run at home. Choose a format that suits an A100, such as AWQ or GPTQ. NVFP4 builds target newer Blackwell GPUs.
+2. **Compressed**, at a size that would run at home. Use the same GGUF files as a home PC would, with llama.cpp.
 
 Estimated size of the weights, from parameter counts. Context needs extra memory. Only the first full-precision figure has been confirmed:
 
@@ -148,7 +182,7 @@ Looked up 30 December 2026. **Published figures, not our own tests.** Probably y
 - **Context memory (our estimate from the model's config):** 64KiB per token at 16-bit, so 2GiB for 32k and 4GiB for 64k. Allow about 1GiB more for overheads, plus whatever the desktop uses. The longest `xhigh` reply was 29,728 tokens, so allow at least 40k.
 - **Fit:** on 16GB, the 3.23-bit file should fit with 40-48k context, and the 3.84-bit file would be very tight. Both fit easily on 24GB.
 - **UK prices, 30 December 2026** (specprice.co.uk): RTX 5060 Ti 16GB £717 new, RTX 5070 Ti 16GB £1,289 new, RTX 3090 24GB about £1,250 used. No new 24GB consumer card was in stock at the shops it tracks.
-- **Proposed test, not agreed:** run both files on the A100 with llama.cpp, using the same prompts, repeats, `xhigh` effort and retry. Compare with 10 of 15 first time and 14 of 15 after a retry. This tests quality, not home speed.
+- **Test agreed, not yet run:** both files on the A100 with llama.cpp, using the same prompts, repeats, `xhigh` effort and retry. Compare with 10 of 15 first time and 14 of 15 after a retry. This tests quality, not home speed.
 
 ## Evaluation code
 
@@ -194,6 +228,7 @@ Decisions to keep:
 - **Links are not copied out of the sandbox**, because a script could point one at a private file.
 - **Channel order:** `corrected.md` says channels come last, so failing on channels-first data is not a fault there. Judge channel order only on `specific.md` and `clarified.md`, and keep crashes separate from silent wrong counts.
 - **Code choice:** the longest Python block in a reply is run. The number of blocks is recorded.
+- **Wrong-model check:** see "Serving compressed models".
 - **Finish reason is recorded**, so replies cut off by the token limit can be spotted.
 - **Timing:** requests are sent 4 at a time, so saved times are not single-user speed.
 - **Retries:** one retry per reply, with the original settings and seed. The model sees its visible reply and the traceback, but not its earlier reasoning. The project and environment paths are removed from the traceback.
@@ -220,13 +255,35 @@ Suggested 30 December 2026, **not agreed or built**. The user paused before deci
 - **`medium` effort:** needs only a new entry in `config.toml`, copied from the `low` one with `reasoning_effort = "medium"`, and a new `id`. It might give most of the reliability of `xhigh` for fewer tokens.
 - **Up to three retries:** `retry.py` allows one. Two of the four scripts that still fail have a second error that the first one hid.
 
+### Agreed tasks from the user's repos
+
+From reading seven public repos the user listed, 31 December 2026: `gpu-benchmark`, `cpu-profiling` and `IAClassLibrary` (github.com/djpbarry), and `CellSurvey`, `IDR-Training-Data`, `Data-Prospector` and `flag-qc` (github.com/FrancisCrickInstitute). **The user agreed the list the same day. Nothing is built yet.** Their LLM use is mostly small Python tools around image analysis and Slurm, bug fixes, tests, and documentation, plus Java in `IAClassLibrary`. Each task below can be checked automatically with tests the model does not see. For bug fixes, give the model the code from before the fix.
+
+| # | Task | Source | Type |
+|---|---|---|---|
+| 1 | Parse `sacct` durations and memory, including days, missing units and per-CPU memory | `cpu-profiling/profiling/harvest_sacct.py` | Write |
+| 2 | Bash function that turns indices into a Slurm array range (`0-3,7,9-10`) | `cpu-profiling/submit_all_jobs.sh` | Write |
+| 3 | Fit time against image size, leaving out failed runs, and report GPU-hours per TB | `gpu-benchmark/fit_scaling.py` | Write |
+| 4 | Image QC: saturation, dynamic range and background flatness on made-up images with known answers | `flag-qc/image_qc_prototype.py` | Write |
+| 5 | Grow nuclei into cells that do not overlap, on made-up labels | `CellSurvey/cellsurvey/segmentation.py` | Write |
+| 6 | Batch process the 10 images into one CSV, carrying on if a file is damaged | This project's images | Write |
+| 7 | CSV header with fewer names than columns silently shifts every column | `cpu-profiling` commit `dc33116` | Fix |
+| 8 | Delaunay graph crashes with 0-2 points or points in a line | `CellSurvey` commit `5fbb203` | Fix |
+| 9 | Bulleted text runs together in a Markdown report | `Data-Prospector` commit `b8ac568` | Fix |
+| 10 | Moving average is wrong at the end of the data, and the existing test expects the wrong value | `IAClassLibrary` `Smoother.java` | Fix, Java |
+
+- **Task 10** is a likely bug in the user's current code. For 1, 2, 3, 4, 5 with a window of 1, `Smoother.smoothData` gives 5.0 for the last value. A centred average, as used at the start, would give 4.5. It affects the last `window` points of each series, `TrajectoryAnalysis` uses it, and `SmootherTest` expects 5.0. Found by reproducing the logic in Python, not by running the Java. The user has been told, and that repo has not been changed.
+- **Task 10 also needs** Java and commons-math3 in the evaluation environment.
+- **What building them involves:** the runner only knows cell counting, so it needs per-task prompts, input files and hidden tests, all run in the same sandbox. Check each task's tests against the user's own code first. For fixes, the tests must fail on the old code and pass on the fixed code.
+- **`IDR-Training-Data`** mostly needs a live OMERO server, so it is a poor source of tasks for a sandbox with no network.
+- The repos are public, so a model could have seen the older ones in training.
+
 ### Not built yet
 
 - Accuracy scoring against manual counts
 - Checks that replies follow the instructions, apart from the filename, and a summary of consistency across repeats
 - Anthropic support in `generate.py`. Mistral and DeepSeek use OpenAI-compatible APIs but are not configured or tested
-- A way to add tasks other than cell counting, and the harder tasks themselves
-- Serving tasks for other models and 4-bit versions
+- A way to add tasks other than cell counting, and the ten agreed tasks
 - Slurm batch scripts
 - The final report
 
