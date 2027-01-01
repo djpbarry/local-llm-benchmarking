@@ -24,6 +24,8 @@ check = "llama-server --list-devices"
 # Run one at a time. --alias must match "model" in ../eval/config.toml: generate.py
 # uses it to check that the right model is running
 serve-qwen-11gb = "llama-server --host 127.0.0.1 --port 8000 --no-mmproj -hf byteshape/Qwen3.8-27B-GGUF:Qwen3.8-27B-IQ3_S-3.23bpw --alias qwen3.8-27b-3.23bpw"
-serve-qwen-13gb = "llama-server --host 127.0.0.1 --port 8000 --no-mmproj -hf byteshape/Qwen3.8-27B-GGUF:Qwen3.8-27B-IQ4_XS-3.84bpw --alias qwen3.8-27b-3.84bpw"
+# The same, but for 16 requests at once, each with up to 49,152 tokens
+serve-qwen-11gb-16 = "llama-server --host 127.0.0.1 --port 8000 --no-mmproj --parallel 16 --ctx-size 786432 -hf byteshape/Qwen3.8-27B-GGUF:Qwen3.8-27B-IQ3_S-3.23bpw --alias qwen3.8-27b-3.23bpw"
+serve-qwen-13gb ="llama-server --host 127.0.0.1 --port 8000 --no-mmproj -hf byteshape/Qwen3.8-27B-GGUF:Qwen3.8-27B-IQ4_XS-3.84bpw --alias qwen3.8-27b-3.84bpw"
 serve-muse = "llama-server --host 127.0.0.1 --port 8000 --no-mmproj -hf unsloth/Muse-Glimmer-1.5-30B-GGUF:UD-Q4_K_XL --alias muse-glimmer-1.5-30b-q4"
 serve-qwen4 = "llama-server --host 127.0.0.1 --port 8000 --no-mmproj -hf unsloth/Qwen4-35B-A3B-GGUF:UD-IQ4_XS --alias qwen4-35b-a3b-iq4"

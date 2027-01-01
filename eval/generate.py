@@ -59,13 +59,17 @@ def post_json(url, body, api_key, timeout):
         raise RuntimeError(f"HTTP {exc.code}: {detail}") from None
 
 
+def is_local(model):
+    return urllib.parse.urlsplit(model["base_url"]).hostname in ("127.0.0.1", "localhost")
+
+
 def wrong_server(model):
     """Why a local server cannot be used for this model, or None if it can.
 
     llama.cpp answers whatever model name it is sent, so without this check
     replies could be saved under the wrong model.
     """
-    if urllib.parse.urlsplit(model["base_url"]).hostname not in ("127.0.0.1", "localhost"):
+    if not is_local(model):
         return None
     url = model["base_url"].rstrip("/") + "/models"
     try:

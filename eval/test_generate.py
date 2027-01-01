@@ -1,8 +1,16 @@
+import contextlib
+import io
 import json
+import sys
+import tempfile
 import threading
+import time
 import unittest
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
+from pathlib import Path
+from unittest import mock
 
+import speed_test
 from generate import extract_code, request_reply
 
 
@@ -57,6 +65,81 @@ class Request(unittest.TestCase):
         self.assertEqual((seen["body"]["seed"], seen["body"]["temperature"]), (3, 0.5))
         self.assertEqual((record["code"], record["finish_reason"]), ("x = 1", "stop"))
         self.assertEqual(record["message"]["reasoning"], "hmm")
+
+
+class Speed(unittest.TestCase):
+    """The speed test, against a stand-in server with 2 slots and 0.2 s per request."""
+
+    def run_main(self, *arguments, base_url=None):
+        bodies, slots = [], threading.Semaphore(2)
+
+        class Handler(BaseHTTPRequestHandler):
+            def send(self, reply):
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(json.dumps(reply).encode())
+
+            def do_GET(self):
+                self.send({"total_slots": 2, "data": [{"id": "org/m"}]})
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                bodies.append(body)
+                with slots:
+                    time.sleep(0.2)
+                self.send({"usage": {"completion_tokens": min(body["max_tokens"], 100)}})
+
+            def log_message(self, *args):
+                pass
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server,
+        ):
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            (Path(tmp) / "prompts").mkdir()
+            (Path(tmp) / "prompts" / "specific.md").write_text("question")
+            config = {"scenarios": [], "models": [{
+                "id": "m", "model": "org/m", "quantisation": "none", "timeout": 10,
+                "base_url": base_url or f"http://127.0.0.1:{server.server_port}/v1",
+                "params": {"temperature": 0.5, "max_tokens": 9999},
+            }]}
+            printed = io.StringIO()
+            with (
+                mock.patch.object(speed_test, "HERE", Path(tmp)),
+                mock.patch.object(speed_test, "load_config", lambda: config),
+                mock.patch.object(sys, "argv", ["speed_test.py", "--model", "m", *arguments]),
+                contextlib.redirect_stdout(printed), contextlib.redirect_stderr(printed),
+            ):
+                try:
+                    speed_test.main()
+                finally:
+                    server.shutdown()
+            saved = json.loads(next((Path(tmp) / "results" / "speed").glob("*.json")).read_text())
+        return bodies, saved, printed.getvalue()
+
+    def test_levels(self):
+        bodies, saved, printed = self.run_main("--at-once", "1", "2", "4", "--tokens", "100")
+        self.assertEqual(len(bodies), 1 + 1 + 2 + 4)  # the first is a warm-up
+        self.assertEqual(len({b["messages"][0]["content"] for b in bodies}), 8)  # all different
+        for body in bodies[1:]:
+            self.assertEqual((body["max_tokens"], body["ignore_eos"]), (100, True))
+            self.assertEqual(body["temperature"], 0.5)
+        one, two, four = saved["levels"]
+        self.assertEqual((saved["slots"], four["at_once"], four["tokens"]), (2, 4, [100] * 4))
+        self.assertLess(one["each"], 501)  # 100 tokens in at least 0.2 s
+        self.assertGreater(two["total"], one["total"] * 1.3)  # 2 slots do twice the work
+        self.assertLess(four["each"], two["each"] * 0.9)  # 4 requests have to queue
+        self.assertEqual(printed.count("had to queue"), 1)
+        self.assertNotIn("do not trust", printed)
+
+    def test_short_replies_are_flagged(self):
+        _, _, printed = self.run_main("--at-once", "1", "--tokens", "200")
+        self.assertIn("do not trust", printed)
+
+    def test_cloud_models_are_refused(self):
+        with self.assertRaises(SystemExit):
+            self.run_main(base_url="https://api.example.com/v1")
 
 
 if __name__ == "__main__":

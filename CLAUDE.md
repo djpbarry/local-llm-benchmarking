@@ -41,7 +41,7 @@ The three `pixi.lock` files used on the cluster are in git, so later runs use th
 
 1. With `serve-qwen-11gb`, collect replies at low and `medium` effort (`qwen3.8-27b-3.2bit-low` and `-medium`).
 2. Run Qwen4 35B-A3B (`serve-qwen4`), which should be much faster. Muse Glimmer comes after it.
-3. Measure speed properly: one request at a time, then more at once. Also try speculative decoding.
+3. Run the speed test with 1 to 16 requests at once (see "Speed test"). Built, but not yet run on the cluster. Also try speculative decoding.
 4. Build the other six tasks, and make them harder than the first four.
 5. Get the user's manual counts, then add accuracy scoring. Start with image 16, and count without looking at the contact sheet, which shows the models' counts. The user has seen the sheet, at least for image 10.
 6. Have the user judge the other overlays in the contact sheet, especially image 16.
@@ -109,7 +109,7 @@ Then, in another terminal on the same node, from `eval/`, use the matching ID:
 
 | Serve task | `--models` ID | Download |
 |---|---|---|
-| `serve-qwen-11gb` | `qwen3.8-27b-3.2bit-xhigh`, `-medium` or `-low` | 11GB |
+| `serve-qwen-11gb`, or `serve-qwen-11gb-16` for 16 requests at once | `qwen3.8-27b-3.2bit-xhigh`, `-medium` or `-low` | 11GB |
 | `serve-qwen-13gb` | `qwen3.8-27b-3.8bit-xhigh` | 13GB |
 | `serve-muse` | `muse-glimmer-1.5-q4-xhigh` | 16GB |
 | `serve-qwen4` | `qwen4-35b-a3b-iq4-xhigh` | 32GB |
@@ -196,7 +196,8 @@ In `eval/`, with its own pixi environment. Run these from `eval/`:
 
 | Command | What it does |
 |---|---|
-| `pixi run test` | Runs the 38 tests |
+| `pixi run test` | Runs the 41 tests |
+| `pixi run speed --model <id>` | Measures speed with 1, 2, 4, 8 and 16 requests at once. Options: `--at-once`, `--tokens`, `--reply`. See "Speed test" |
 | `pixi run baseline` | Runs the 8 saved cloud responses and compares the counts with "Baseline results" |
 | `pixi run generate` | Requests replies from the models in `config.toml`. Options: `--models`, `--scenarios`, `--repeats` (default 5), `--force` |
 | `pixi run retry` | Runs each reply on image 10, and sends any error back to the model for one more try. Needs the model server. Options: `--models`, `--scenarios`, `--force` |
@@ -214,6 +215,7 @@ In `eval/`, with its own pixi environment. Run these from `eval/`:
 | `harness.py` | Runs inside the sandbox. Behaves like a notebook cell and captures output, tables and figures |
 | `tasks/<name>/` | One coding task: `prompt.md`, hidden checks in `check.py`, a `reference` solution and, for a bug fix, `broken.py` |
 | `task_harness.py`, `evaluate_tasks.py` | Run a task's checks inside the sandbox, and report the results |
+| `speed_test.py` | Measures how a local server slows down as more requests arrive at once |
 | `counts.py` | Finds the cell count in Markdown tables, HTML tables or, failing that, loose text |
 | `contact_sheet.py` | Builds the overlay page from the results of `evaluate` and `baseline` |
 | `fetch_data.py` | Downloads the 10 images, pinned to one commit and checked by hash |
@@ -235,7 +237,22 @@ Images go in `eval/data/` and outputs in `eval/results/`. Git ignores both.
 pixi run --no-install --manifest-path ../testing/pixi.toml python -m unittest test_counts test_generate test_report test_retry test_tasks
 ```
 
-All 27 of these pass. `test_runner` needs `bwrap`, so run it on the cluster. The new sandbox code for tasks (`run_task`, and the shared `run_sandboxed`) now works on the cluster: `tasks` ran all 20 replies.
+All 30 of these pass. `test_tasks` can fail on this PC if it runs beside other work: the user's own `compress_indices` takes about 25 seconds in the `check_thousands` check, which has a 30-second limit, because starting subshells is slow on Windows. Run it again on its own before suspecting the code. `test_runner` needs `bwrap`, so run it on the cluster. The new sandbox code for tasks (`run_task`, and the shared `run_sandboxed`) now works on the cluster: `tasks` ran all 20 replies.
+
+### Speed test
+
+Built 1 January 2027. **Tested only against a stand-in server.** From `llama/`, start `pixi run serve-qwen-11gb-16`, which takes 16 requests at once with up to 49,152 tokens each. We estimate that it needs about 58GiB of the A100's memory, but it has not been run. Then from `eval/`:
+
+```bash
+pixi run speed --model qwen3.8-27b-3.2bit-low
+```
+
+- **Any ID for the running model will do.** Effort makes no difference, because every request generates the same number of tokens (1,000 by default).
+- **It relies on `ignore_eos`** to stop replies ending early. This is not confirmed for llama.cpp chat requests, so the script flags any row with short replies.
+- **Queuing:** rows with more requests than the server has slots are marked. This only works for llama.cpp.
+- **The estimated wait is a best case**, because generation slows down as a reply gets longer. It assumes a 15,000-token reply unless given `--reply`.
+- **Cloud models are refused**, because requests cost money.
+- **Results** are printed and saved in `results/speed/`, which git ignores.
 
 ### Coding tasks
 

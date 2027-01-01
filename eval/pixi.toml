@@ -28,5 +28,6 @@ generate = "python generate.py"
 retry = { cmd = "python retry.py", depends-on = ["data"] }
 evaluate = { cmd = "python evaluate.py", depends-on = ["data"] }
 tasks = "python evaluate_tasks.py"
+speed = "python speed_test.py"
 sheet = "python contact_sheet.py"
 baseline = { cmd = "python run_baseline.py", depends-on = ["data"] }
