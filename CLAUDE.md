@@ -21,18 +21,18 @@ Two parts to build:
 
 Last updated 1 January 2027.
 
-**Waiting for, from the cluster:** the output of `test` (now 41 tests) and the speed test. All replies and retries so far are in git.
+All replies and retries so far are in git, and no cluster output is outstanding.
 
 **In progress:**
 
 - **Compressed Qwen files and two other models:** the 11GB Qwen file has been fully tested at low, `medium` and `xhigh` effort. The other files have not been run. See "Qwen3.8 27B, 3.2-bit".
 - **Ten new tasks from the user's repos:** the task framework and four tasks (1, 2, 7 and 9) are built, and their tests pass on the cluster.
-- **Speed test:** built, but not yet reported as run on the cluster. See "Speed test".
+- **Speed test:** run for the 11GB Qwen with llama.cpp, but not yet for vLLM. See "Speed test".
 
 **Working on the cluster:**
 
 - vLLM serves Qwen3.8 27B at full precision on the A100.
-- All 38 evaluation tests passed on 31 December, before three were added for the speed test, and `baseline` matches all 80 channels-last counts.
+- All 41 evaluation tests passed on 1 January 2027, and `baseline` matches all 80 channels-last counts.
 - `generate`, `retry` and `evaluate` work. The 38 full-precision Qwen replies in git (15 at low effort, 15 at `xhigh` and 8 retries) have been evaluated.
 - `sheet` works. The user has opened the contact sheet and looked at image 10.
 
@@ -44,13 +44,13 @@ The three `pixi.lock` files used on the cluster are in git, so later runs use th
 
 **Next steps:**
 
-1. Run the speed test with 1 to 16 requests at once (see "Speed test"). Also try speculative decoding.
+1. Run the speed test on vLLM with the full-precision Qwen (`serve`, then `speed --model qwen3.8-27b-bf16-low`), to see whether it copes better with many requests than llama.cpp. Also try speculative decoding.
 2. Run Qwen4 35B-A3B (`serve-qwen4`), which should be much faster. Muse Glimmer comes after it.
 3. Build the other six tasks, and make them harder than the first four.
 4. Get the user's manual counts, then add accuracy scoring. Start with image 16, and count without looking at the contact sheet, which shows the models' counts. The user has seen the sheet, at least for image 10.
 5. Have the user judge the other overlays in the contact sheet, especially image 16.
 6. Ask whether to build the function lookup tool. See "Proposed next experiments".
-7. Add plots to `README.md`, if they make the results clearer. The quality results for all three efforts are in, but the speed test is not. Likely candidates are quality against waiting time for each model and effort, and speed per request and in total against the number of requests at once.
+7. Add plots to `README.md`, if they make the results clearer. The results needed for both are now in for the 11GB Qwen. Likely candidates are quality against waiting time for each model and effort, and speed per request and in total against the number of requests at once.
 8. See "Not built yet" for the rest.
 
 `README.md` (added 1 January 2027) explains the project to colleagues and summarises the key findings in tables. Update it whenever results here change. The repo is public, including this file, and its licence is GPL v3.
@@ -248,14 +248,29 @@ All 30 of these pass. `test_tasks` is slow on this PC because the user's own `co
 
 ### Speed test
 
-Built 1 January 2027. **Tested only against a stand-in server.** From `llama/`, start `pixi run serve-qwen-11gb-16`, which takes 16 requests at once with up to 49,152 tokens each. We estimate that it needs about 58GiB of the A100's memory, but it has not been run. Then from `eval/`:
+**11GB Qwen with llama.cpp on the A100, 1 January 2027**, one run, 1,000 tokens per request:
+
+| Requests at once | Tokens/s each | Tokens/s in total | Best-case wait for 15,000 tokens |
+|---|---|---|---|
+| 1 | 53.0 | 53.0 | 4.7 min |
+| 2 | 44.5 | 89.0 | 5.6 min |
+| 4 | 33.2 | 132.8 | 7.5 min |
+| 8 | 21.1 | 169.0 | 11.8 min |
+| 16 | 15.7 | 251.6 | 15.9 min |
+
+- **16 at once gets through 4.7 times as much work as one at a time**, but each reply takes 3.4 times as long.
+- **Estimated wait for a typical low-effort cell counting reply** (1,700 tokens): 32 s alone, 51 s with 4 at once and 108 s with 16. The 4-at-once figure is close to the 48 s median measured.
+- **One request alone is about as fast as the published figures for an RTX 4080 or 3090** (52 and 49), and faster than an RTX 5060 Ti (33).
+- **vLLM may scale better:** at full precision it gave about 28 tokens per second per request for both 1 and 4 at once. More than 4 has not been tested.
+
+To run it, start `pixi run serve-qwen-11gb-16` from `llama/`, which takes 16 requests at once with up to 49,152 tokens each. It loads and runs on the A100. We estimate about 58GiB of memory, which has not been measured. Then from `eval/`:
 
 ```bash
 pixi run speed --model qwen3.8-27b-3.2bit-low
 ```
 
 - **Any ID for the running model will do.** Effort makes no difference, because every request generates the same number of tokens (1,000 by default).
-- **It relies on `ignore_eos`** to stop replies ending early. This is not confirmed for llama.cpp chat requests, so the script flags any row with short replies.
+- **It relies on `ignore_eos`** to stop replies ending early. This works with llama.cpp: no row was flagged for short replies. It has not been tried with vLLM.
 - **Queuing:** rows with more requests than the server has slots are marked. This only works for llama.cpp.
 - **The estimated wait is a best case**, because generation slows down as a reply gets longer. It assumes a 15,000-token reply unless given `--reply`.
 - **Cloud models are refused**, because requests cost money.
@@ -487,7 +502,7 @@ The causes of the crashes are confirmed by the error messages. The rest come fro
 - **Coding tasks:** 20 of 20 solved first time, with no silent errors. These four tasks are too easy to separate models at `xhigh`, but may still separate low and `medium` effort. The full-precision model has not been given them.
 - **Tokens, cell counting:** median 15,217 per first reply, and mean 21,332 with retries, against 14,761 and 16,558 at full precision.
 - **Waiting time:** median 474 seconds for cell counting. By task, the medians were 370 (`array_ranges`), 716 (`markdown_list`), 785 (`sacct`) and 935 (`csv_header`). The longest took 1,297 seconds.
-- **Speed:** 27-33 tokens per second per request with 4 at once. So the A100 with llama.cpp is no quicker for one reply than the published 33 for an RTX 5060 Ti. The wait comes from the number of reasoning tokens. The cluster's advantage is running requests in parallel.
+- **Speed:** 27-33 tokens per second per request with 4 at once. One request alone is quicker, at 53 (see "Speed test"). The wait comes from the number of reasoning tokens. The cluster's advantage is running requests in parallel.
 
 ### Qwen3.8 27B, 3.2-bit (11GB file), low and medium reasoning effort
 

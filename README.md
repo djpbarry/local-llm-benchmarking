@@ -70,6 +70,22 @@ Results are for the 11GB version, with five replies per task and no retries. Eac
 - **None of the 60 replies gave a wrong answer without an error.**
 - **A long wait can end with nothing.** One medium-effort reply to `csv_header` took 16 minutes and contained no code.
 
+### Several requests at once
+
+A shared GPU can work on many requests at the same time. This is the 11GB version with llama.cpp on the A100, measured once. Waits are estimates for a typical low-effort cell counting reply (1,700 tokens) and a typical reply at the highest effort (15,000 tokens). Long replies may take longer than this.
+
+| Requests at once | Tokens per second, each | Tokens per second, total | Wait: low effort | Wait: highest effort |
+|---|---|---|---|---|
+| 1 | 53 | 53 | 32 s | 5 min |
+| 2 | 45 | 89 | 38 s | 6 min |
+| 4 | 33 | 133 | 51 s | 8 min |
+| 8 | 21 | 169 | 81 s | 12 min |
+| 16 | 16 | 252 | 108 s | 16 min |
+
+- **Running 16 at once gets through nearly five times as much work** as running them one after another.
+- **Each reply takes about three times as long**, which is easy to live with at low effort but not at the highest.
+- **For one request at a time, the A100 is no faster than a good home card.** [Published speeds](https://byteshape.com/blogs/Qwen3.8-27B/) for the same file are 33 tokens per second on an RTX 5060 Ti 16GB, 49 on an RTX 3090 and 68 on an RTX 4090.
+
 ### Cloud models, for comparison
 
 These are cell counts for two of the 10 images, from one saved reply per model. "Layout" refers to whether the colour channels come last or first in the image file, which the prompt does not say.
@@ -91,12 +107,12 @@ These are cell counts for two of the 10 images, from one saved reply per model. 
 ### What to bear in mind
 
 - **Small samples:** with 15 replies per setting, only large differences mean much.
-- **Waiting times** were measured on an A100 with up to four requests running at once. A home card will differ.
+- **Waiting times** in the cell counting and coding tables were measured on an A100 with up to four requests running at once. A home card will differ.
 - **The cloud comparison is not like for like:** those models had one reply each, and were not given a retry or the coding tasks.
 
 ## Still to come
 
-- How many requests one A100 can handle at once
+- Whether vLLM handles many requests at once better than llama.cpp
 - Other models: Qwen4 35B-A3B and Muse Glimmer 1.5 30B
 - Accuracy against manual cell counts
 - Harder coding tasks
