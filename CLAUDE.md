@@ -237,7 +237,7 @@ Images go in `eval/data/` and outputs in `eval/results/`. Git ignores both.
 pixi run --no-install --manifest-path ../testing/pixi.toml python -m unittest test_counts test_generate test_report test_retry test_tasks
 ```
 
-All 30 of these pass. `test_tasks` can fail on this PC if it runs beside other work: the user's own `compress_indices` takes about 25 seconds in the `check_thousands` check, which has a 30-second limit, because starting subshells is slow on Windows. Run it again on its own before suspecting the code. `test_runner` needs `bwrap`, so run it on the cluster. The new sandbox code for tasks (`run_task`, and the shared `run_sandboxed`) now works on the cluster: `tasks` ran all 20 replies.
+All 30 of these pass. `test_tasks` is slow on this PC because the user's own `compress_indices` takes about 25 seconds in the `check_thousands` check: starting subshells is slow on Windows. It timed out once beside other work, so on 1 January 2027 the user agreed to raise that check's limit from 30 to 60 seconds. What counts as correct did not change. `test_runner` needs `bwrap`, so run it on the cluster. The new sandbox code for tasks (`run_task`, and the shared `run_sandboxed`) now works on the cluster: `tasks` ran all 20 replies.
 
 ### Speed test
 

@@ -7,7 +7,7 @@ CALL = 'file=$1; shift; call_args=("$@"); set --; source "$file" >/dev/null; com
 
 def same(path, numbers, want):
     command = [shutil.which("bash"), "-c", CALL, "bash", path.name] + [str(n) for n in numbers]
-    result = subprocess.run(command, cwd=path.parent, capture_output=True, text=True, timeout=30)
+    result = subprocess.run(command, cwd=path.parent, capture_output=True, text=True, timeout=60)
     if result.returncode or result.stderr:
         raise RuntimeError(f"exit code {result.returncode}: {result.stderr.strip()[-500:]}")
     got = result.stdout.strip()
