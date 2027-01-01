@@ -21,10 +21,7 @@ Two parts to build:
 
 Last updated 1 January 2027.
 
-**Waiting for, from the cluster:**
-
-- The 6 retry replies for the 11GB Qwen at low and `medium` effort. They have been run, but were not in git when this was written.
-- The output of `test` (now 41 tests) and the speed test.
+**Waiting for, from the cluster:** the output of `test` (now 41 tests) and the speed test. All replies and retries so far are in git.
 
 **In progress:**
 
@@ -47,15 +44,14 @@ The three `pixi.lock` files used on the cluster are in git, so later runs use th
 
 **Next steps:**
 
-1. Get the 6 new retry replies into git.
-2. Run the speed test with 1 to 16 requests at once (see "Speed test"). Also try speculative decoding.
-3. Run Qwen4 35B-A3B (`serve-qwen4`), which should be much faster. Muse Glimmer comes after it.
-4. Build the other six tasks, and make them harder than the first four.
-5. Get the user's manual counts, then add accuracy scoring. Start with image 16, and count without looking at the contact sheet, which shows the models' counts. The user has seen the sheet, at least for image 10.
-6. Have the user judge the other overlays in the contact sheet, especially image 16.
-7. Ask whether to build the function lookup tool. See "Proposed next experiments".
-8. Add plots to `README.md`, if they make the results clearer. The quality results for all three efforts are in, but the speed test is not. Likely candidates are quality against waiting time for each model and effort, and speed per request and in total against the number of requests at once.
-9. See "Not built yet" for the rest.
+1. Run the speed test with 1 to 16 requests at once (see "Speed test"). Also try speculative decoding.
+2. Run Qwen4 35B-A3B (`serve-qwen4`), which should be much faster. Muse Glimmer comes after it.
+3. Build the other six tasks, and make them harder than the first four.
+4. Get the user's manual counts, then add accuracy scoring. Start with image 16, and count without looking at the contact sheet, which shows the models' counts. The user has seen the sheet, at least for image 10.
+5. Have the user judge the other overlays in the contact sheet, especially image 16.
+6. Ask whether to build the function lookup tool. See "Proposed next experiments".
+7. Add plots to `README.md`, if they make the results clearer. The quality results for all three efforts are in, but the speed test is not. Likely candidates are quality against waiting time for each model and effort, and speed per request and in total against the number of requests at once.
+8. See "Not built yet" for the rest.
 
 `README.md` (added 1 January 2027) explains the project to colleagues and summarises the key findings in tables. Update it whenever results here change. The repo is public, including this file, and its licence is GPL v3.
 
