@@ -26,7 +26,7 @@ All replies and retries so far are in git, and no cluster output is outstanding.
 **In progress:**
 
 - **Compressed Qwen files and two other models:** the 11GB Qwen file has been fully tested at low, `medium` and `xhigh` effort. The other files have not been run. See "Qwen3.8 27B, 3.2-bit".
-- **Ten new tasks from the user's repos:** the task framework and seven tasks are built. Tasks 3, 5 and 8, which are harder, were added on 1 January 2027. All seven pass their tests on the cluster, and the full-precision Qwen has been given them at low effort. The user approved the prompts the same day, so they are now fixed.
+- **Ten new tasks from the user's repos:** the task framework and seven tasks are built. Tasks 3, 5 and 8, which are harder, were added on 1 January 2027. All seven pass their tests on the cluster, and both the full-precision and 11GB Qwen have been given them at low effort. The user approved the prompts the same day, so they are now fixed.
 - **Speed test:** done for the 11GB Qwen with llama.cpp and the full-precision Qwen with vLLM. See "Speed test".
 
 **Working on the cluster:**
@@ -38,7 +38,7 @@ All replies and retries so far are in git, and no cluster output is outstanding.
 
 **Main finding so far:** `xhigh` effort plus one retry gives 14 of 15 working scripts with plausible counts, for about 8 times the tokens of low effort. Low effort stays at 10 of 15 plausible, plus 2 that silently use the wrong channel. This is one model on one task, and accuracy has not been measured. The 11GB compressed file gave 12 of 15 with the same settings, and solved all 20 replies to the four new coding tasks. 
 
-**Second finding, 1 January 2027: the quick settings look usable only if the prompt is precise.** With the 11GB file, low and `medium` effort are about 3-10 times quicker than `xhigh`. When the prompt gave the array layout, both had 5 of 5 plausible after a retry. When it did not, 13 of 20 scripts silently used the wrong part of the image, against 0 of 10 at `xhigh`. Low effort also solved all 20 coding tasks. This fits the intended workflow, where a stronger model writes the specification. See "Local model results".
+**Second finding, 1 January 2027: the quick settings look usable only if the prompt is precise.** With the 11GB file, low and `medium` effort are about 3-10 times quicker than `xhigh`. When the prompt gave the array layout, both had 5 of 5 plausible after a retry. When it did not, 13 of 20 scripts silently used the wrong part of the image, against 0 of 10 at `xhigh`. Low effort also solved 32 of 35 replies to coding tasks, with 2 silent errors. This fits the intended workflow, where a stronger model writes the specification. See "Local model results".
 
 **Third finding, 1 January 2027: for several requests at once, full precision on vLLM beats the 11GB file on llama.cpp.** With 16 at once it gets through 1.6 times as much work, and each reply takes only 15% longer than a request on its own. See "Speed test".
 
@@ -48,9 +48,9 @@ The three `pixi.lock` files used on the cluster are in git, so later runs use th
 
 An outside review, `RECOMMENDATIONS.md`, was considered on 1 January 2027, and the order below takes it into account. **The user asked for this plan to be written down, not built.** The user gave the go-ahead for steps 1 and 4 later that day. Step 6 still needs one.
 
-1. **Layout-only prompt:** written on 1 January 2027 as `prompts/layout.md`, and in `config.toml` as `layout`. It is `clarified.md` plus one line giving the array shape and channel order. **The user must approve the wording before any replies are collected.** It shows whether the layout is enough to prevent silent errors. `corrected.md` also describes the nuclei, calls `img` a NumPy array and says `filename` is already defined, so this does not separate those.
+1. **Layout-only prompt:** written on 1 January 2027 as `prompts/layout.md`, and in `config.toml` as `layout`. It is `clarified.md` plus one line giving the array shape and channel order. The user approved the wording the same day, so it is now fixed. No replies have been collected yet. It shows whether the layout is enough to prevent silent errors. `corrected.md` also describes the nuclei, calls `img` a NumPy array and says `filename` is already defined, so this does not separate those.
 2. **Full-precision Qwen, low effort:** done, and added to `README.md`. See "Qwen3.8 27B, full precision, low effort: coding tasks".
-3. **11GB Qwen:** `delaunay`, `scaling_fit` and `grow_cells` at low effort, and the layout-only prompt at low and `medium` effort, five replies each. Then run `tasks`, `retry` and `evaluate`.
+3. **11GB Qwen:** the three harder coding tasks at low effort are done. Still to do: the layout-only prompt at low and `medium` effort, five replies each, then `retry` and `evaluate`.
 4. **Let the model run its own code**, as a separate mode. This is the most valuable step. `tool_check.py`, which tests tool calls, is written but has not been run on a real server. Its result decides between tool calls and a simple loop, and the mode itself is built after that. See "Letting the model run its own code".
 5. **Qwen4 35B-A3B** (`serve-qwen4`) at low effort on everything. It should be much faster. Muse Glimmer comes after it. Then add tasks that change several files or a longer script, and build tasks 4, 6 and 10 if they are still needed.
 6. **Cloud comparison:** the coding tasks and cell counting, five replies each, starting with DeepSeek Flash. Check its current name, settings and price first. Nothing loads `.env` yet, so that needs adding. The user has to agree the cost and run it with their own key.
@@ -633,7 +633,22 @@ Collected 31 December 2026, with the same server, prompts and seeds as `xhigh`. 
 - **`markdown_list` 03 (error):** puts `(?m)` in the middle of a pattern, which Python 3.11 and later refuse. It crashes on any bulleted text.
 - **`delaunay` 05 (error):** tests for a straight line with the default tolerance of `matrix_rank`, so a sloping line with rounding error is missed and still crashes.
 - **Running the code once on a normal example would show the first four.** This supports letting the model run its own code. The fifth needs an unusual test case.
-- **No sign that compression hurts here:** on the four tasks both versions have been given at low effort, full precision solved 18 of 20 and the 11GB file 20 of 20 (Fisher's exact test, p = 0.49).
+- **No sign that compression hurts here:** over all seven tasks at low effort, the 11GB file solved 32 of 35 and full precision 30 of 35 (Fisher's exact test, p = 0.71). Each had 2 silent errors.
+
+### Qwen3.8 27B, 3.2-bit (11GB file), low effort: the three harder tasks
+
+1 January 2027, with llama.cpp on the A100, 4 requests at once, first tries only. The failed replies have been read, and all are the model's own mistakes.
+
+| Task | Solved | Silent | Error | Median wait | Median tokens |
+|---|---|---|---|---|---|
+| `delaunay` | 4 of 5 | 0 | 1 | 97 s | 3,340 |
+| `scaling_fit` | 4 of 5 | 1 | 0 | 129 s | 4,153 |
+| `grow_cells` | 4 of 5 | 1 | 0 | 266 s | 9,285 |
+
+- **`scaling_fit` 02 (silent):** multiplies by bytes per voxel instead of dividing, so GPU-hours per TB is 16 times too high at 4 bytes per voxel. Everything else it returns is right. Running the code would not show this unless the model worked out the expected value for itself.
+- **`grow_cells` 01 (silent):** passes each nucleus to `distance_transform_edt` instead of its background, as two full-precision replies did. Here the first nucleus fills all of the background. With both versions, 3 of 10 replies made this mistake.
+- **`delaunay` 04 (error):** the same `matrix_rank` fault as full-precision `delaunay` 05.
+- **Of the 8 low-effort failures from both versions,** one run on a normal example would show 5. The two `delaunay` faults and `scaling_fit` 02 would probably be missed.
 
 ## What to build
 

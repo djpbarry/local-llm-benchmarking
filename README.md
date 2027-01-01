@@ -66,15 +66,14 @@ There were five replies per task and no retries. Each cell shows how many were s
 | Read times and memory from Slurm job records (`sacct`) | 5 of 5, 2 min | 5 of 5, 2 min | 5 of 5, 3 min | 5 of 5, 13 min |
 | Fix bullet points that run together in a report (`markdown_list`) | 4 of 5, 3 min | 5 of 5, 3 min | 5 of 5, 3 min | 5 of 5, 12 min |
 | Fix a CSV reader that silently shifts columns (`csv_header`) | 5 of 5, 4 min | 5 of 5, 5 min | **1 of 5**, 5 min | 5 of 5, 16 min |
-| Fix code that crashes when linking a few cells, or cells in a line (`delaunay`) | 4 of 5, 97 s | - | - | - |
-| Fit running time against image size from messy results (`scaling_fit`) | 5 of 5, 2 min | - | - | - |
-| Grow nuclei into cells and measure them (`grow_cells`) | 3 of 5, 4 min | - | - | - |
+| Fix code that crashes when linking a few cells, or cells in a line (`delaunay`) | 4 of 5, 97 s | 4 of 5, 97 s | - | - |
+| Fit running time against image size from messy results (`scaling_fit`) | 5 of 5, 2 min | 4 of 5, 2 min | - | - |
+| Grow nuclei into cells and measure them (`grow_cells`) | 3 of 5, 4 min | 4 of 5, 4 min | - | - |
 
-- **Full precision at low effort solved 30 of 35.** Three of the failures were crashes. The other two gave wrong results with no error: one printed a blank line, and one never grew the nuclei at all.
-- **Most of those mistakes are easy to catch.** Running the code once on a normal example would have shown four of the five.
-- **There is no sign that compression hurts on these tasks.** On the first four, at low effort, the 11GB version solved 20 of 20 and full precision 18 of 20. That gap could easily be chance.
+- **At low effort, the 11GB version solved 32 of 35 and full precision 30 of 35.** That gap could easily be chance, so there is no sign that compression hurts on these tasks.
+- **Each version gave two wrong results with no error.** The hardest to spot was a running cost 16 times too high, because the code multiplied where it should have divided. The others printed a blank line, never grew the nuclei, or let one cell fill the whole background.
+- **Most of these mistakes are easy to catch.** Running the code once on a normal example would have shown five of the eight failures, but probably not the wrong cost.
 - **Medium effort, on the 11GB version, solved 16 of 20.** Three of its CSV fixes found the cause of the bug, but crash on the example file in the prompt. This may be bad luck, as low effort did better.
-- **None of the 60 replies from the 11GB version gave a wrong answer without an error.**
 - **A long wait can end with nothing.** One medium-effort reply to `csv_header` took 16 minutes and contained no code.
 
 ### Several requests at once
@@ -136,7 +135,6 @@ These are cell counts for two of the 10 images, from one saved reply per model. 
 
 ## Still to come
 
-- The three newest coding tasks on the 11GB version
 - Whether stating the image layout is enough to prevent silent errors, or whether the rest of the precise prompt matters too
 - Whether the quick settings do better when the model can run its own code before answering
 - Other models: Qwen4 35B-A3B and Muse Glimmer 1.5 30B
