@@ -52,7 +52,10 @@ The three `pixi.lock` files used on the cluster are in git, so later runs use th
 5. Get the user's manual counts, then add accuracy scoring. Start with image 16, and count without looking at the contact sheet, which shows the models' counts. The user has seen the sheet, at least for image 10.
 6. Have the user judge the other overlays in the contact sheet, especially image 16.
 7. Ask whether to build the function lookup tool. See "Proposed next experiments".
-8. See "Not built yet" for the rest.
+8. Add plots to `README.md`, if they make the results clearer. Wait until the low and `medium` quality results and the speed test are in. Likely candidates are quality against waiting time for each model and effort, and speed per request and in total against the number of requests at once.
+9. See "Not built yet" for the rest.
+
+`README.md` (added 1 January 2027) explains the project to colleagues and summarises the key findings in tables. Update it whenever results here change.
 
 The user runs all cluster commands and pastes back the output. They sync code with git: commit and push from the Windows PC, then pull on the cluster.
 
