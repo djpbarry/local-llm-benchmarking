@@ -1,5 +1,7 @@
 # Local LLM benchmarking
 
+[![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg?style=plastic)](https://www.python.org/downloads/release/python-3120/) [![Pixi](https://img.shields.io/badge/environments-pixi-yellow.svg?style=plastic)](https://pixi.sh) ![Platform: Linux](https://img.shields.io/badge/platform-linux-lightgrey.svg?style=plastic) ![Commit activity](https://img.shields.io/github/commit-activity/y/djpbarry/local-llm-benchmarking?style=plastic) [![License](https://img.shields.io/github/license/djpbarry/local-llm-benchmarking?color=green&style=plastic)](LICENSE)
+
 Are open-weight language models good enough, and quick enough, for small coding and data analysis tasks? This repo runs them on a single GPU, asks them to write code, runs that code and checks the results.
 
 The aim is to depend less on individual AI providers, not to save money. We want to know:
@@ -31,31 +33,41 @@ Only one open model, Qwen3.8 27B, has been tested so far, so these are early sig
 
 Each row covers 15 replies. "Plausible" means close to the counts from most of the cloud models. **It does not mean accurate**, because we do not have manual counts yet.
 
-| Qwen3.8 27B version | Reasoning effort | Plausible first time | Plausible after one retry | Wrong with no error | Typical wait for first reply |
+| Qwen3.8 27B version | Reasoning effort | Plausible first time | Plausible after one retry | Wrong with no error, after retry | Typical wait for first reply |
 |---|---|---|---|---|---|
 | Full precision (about 54GB) | Low | 10 of 15 | 10 of 15 | 2 | 1 min |
 | Full precision (about 54GB) | Highest | 10 of 15 | 14 of 15 | 0 | 9 min |
-| Compressed (11GB) | Low | not known yet | not known yet | not known yet | 48 s |
-| Compressed (11GB) | Medium | not known yet | not known yet | not known yet | 55 s |
+| Compressed (11GB) | Low | 6 of 15 | 7 of 15 | **8** | 48 s |
+| Compressed (11GB) | Medium | 7 of 15 | 9 of 15 | **5** | 55 s |
 | Compressed (11GB) | Highest | 9 of 15 | 12 of 15 | 0 | 8 min |
 
-- **More reasoning made the model more reliable, but about nine times slower.** At full precision, its main benefits were fixing crashes after seeing the error, and checking the image layout instead of guessing it.
-- **Compressing the model to 11GB did not clearly make it worse.** The gap is 2 replies in 15, which could be chance.
+The quick settings went wrong when the prompt left something out. Two of the three prompts do not say how the image array is laid out, and the third does. For the 11GB version, after one retry:
+
+| Reasoning effort | Layout not given: plausible | Layout not given: wrong with no error | Layout given: plausible |
+|---|---|---|---|
+| Low | 2 of 10 | 8 of 10 | 5 of 5 |
+| Medium | 4 of 10 | 5 of 10 | 5 of 5 |
+| Highest | 7 of 10 | 0 of 10 | 5 of 5 |
+
+- **With a precise prompt, the quick settings did as well as the slowest one**, in about a tenth of the time. That prompt also describes what the nuclei look like.
+- **With a vague prompt, they often guessed wrong and gave no error.** All 13 wrong scripts took a slice of the wrong part of the image. At the highest effort, scripts usually checked the layout first.
+- **Compression may matter more at low effort.** At the highest effort, the 11GB version was not clearly worse than full precision. At low effort it had 8 silent errors against 2, but the samples are small and the two versions ran on different server software.
 - **Most crashes came from misused library functions**, including some that do not exist.
 
 ### Coding tasks
 
-Results are for the 11GB version at the highest reasoning effort, with five replies per task and no retries. Waits are medians.
+Results are for the 11GB version, with five replies per task and no retries. Each cell shows how many were solved and the median wait.
 
-| Task | Solved | Wait: low effort | Wait: medium | Wait: highest |
-|---|---|---|---|---|
-| Write a Bash function that shortens a list of job numbers (`array_ranges`) | 5 of 5 | 53 s | 60 s | 6 min |
-| Read times and memory from Slurm job records (`sacct`) | 5 of 5 | 2 min | 3 min | 13 min |
-| Fix bullet points that run together in a report (`markdown_list`) | 5 of 5 | 3 min | 3 min | 12 min |
-| Fix a CSV reader that silently shifts columns (`csv_header`) | 5 of 5 | 5 min | 5 min | 16 min |
+| Task | Low effort | Medium | Highest |
+|---|---|---|---|
+| Write a Bash function that shortens a list of job numbers (`array_ranges`) | 5 of 5, 53 s | 5 of 5, 60 s | 5 of 5, 6 min |
+| Read times and memory from Slurm job records (`sacct`) | 5 of 5, 2 min | 5 of 5, 3 min | 5 of 5, 13 min |
+| Fix bullet points that run together in a report (`markdown_list`) | 5 of 5, 3 min | 5 of 5, 3 min | 5 of 5, 12 min |
+| Fix a CSV reader that silently shifts columns (`csv_header`) | 5 of 5, 5 min | **1 of 5**, 5 min | 5 of 5, 16 min |
 
-- **All 20 replies were correct**, so harder tasks are needed to find the model's limits.
-- **Low and medium effort have not been marked yet**, so we only know that they are quicker.
+- **Low effort solved all 20**, as did the highest effort, so harder tasks are needed to find the model's limits.
+- **Medium effort solved 16 of 20.** Three of its CSV fixes found the cause of the bug, but crash on the example file in the prompt. This may be bad luck, as low effort did better.
+- **None of the 60 replies gave a wrong answer without an error.**
 - **A long wait can end with nothing.** One medium-effort reply to `csv_header` took 16 minutes and contained no code.
 
 ### Cloud models, for comparison
@@ -84,7 +96,6 @@ These are cell counts for two of the 10 images, from one saved reply per model. 
 
 ## Still to come
 
-- Quality at low and medium effort, which are about 3-10 times quicker than the highest
 - How many requests one A100 can handle at once
 - Other models: Qwen4 35B-A3B and Muse Glimmer 1.5 30B
 - Accuracy against manual cell counts

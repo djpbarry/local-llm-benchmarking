@@ -21,14 +21,14 @@ Two parts to build:
 
 Last updated 1 January 2027.
 
-**Paused by the user on 1 January 2027 while work runs on the cluster.** They did not say which commands are running. When they return, ask for the output of any of these that have finished:
+**Waiting for, from the cluster:**
 
-- `retry`, `evaluate` and `tasks` for the 11GB Qwen at low and `medium` effort. All 70 first replies are in git, but no retries were when this was written, and **none of the code had been reported as run**.
-- `test` (now 41 tests) and the speed test.
+- The 6 retry replies for the 11GB Qwen at low and `medium` effort. They have been run, but were not in git when this was written.
+- The output of `test` (now 41 tests) and the speed test.
 
 **In progress:**
 
-- **Compressed Qwen files and two other models:** the 11GB Qwen file has been fully tested at `xhigh`. At low and `medium` effort, only the waiting times are known. The other files have not been run. See "Qwen3.8 27B, 3.2-bit".
+- **Compressed Qwen files and two other models:** the 11GB Qwen file has been fully tested at low, `medium` and `xhigh` effort. The other files have not been run. See "Qwen3.8 27B, 3.2-bit".
 - **Ten new tasks from the user's repos:** the task framework and four tasks (1, 2, 7 and 9) are built, and their tests pass on the cluster.
 - **Speed test:** built, but not yet reported as run on the cluster. See "Speed test".
 
@@ -39,23 +39,25 @@ Last updated 1 January 2027.
 - `generate`, `retry` and `evaluate` work. The 38 full-precision Qwen replies in git (15 at low effort, 15 at `xhigh` and 8 retries) have been evaluated.
 - `sheet` works. The user has opened the contact sheet and looked at image 10.
 
-**Main finding so far:** `xhigh` effort plus one retry gives 14 of 15 working scripts with plausible counts, for about 8 times the tokens of low effort. Low effort stays at 10 of 15 plausible, plus 2 that silently use the wrong channel. This is one model on one task, and accuracy has not been measured. The 11GB compressed file gave 12 of 15 with the same settings, and solved all 20 replies to the four new coding tasks. With that file, low and `medium` effort are about 3-10 times quicker than `xhigh`, but their quality is not known yet. See "Local model results".
+**Main finding so far:** `xhigh` effort plus one retry gives 14 of 15 working scripts with plausible counts, for about 8 times the tokens of low effort. Low effort stays at 10 of 15 plausible, plus 2 that silently use the wrong channel. This is one model on one task, and accuracy has not been measured. The 11GB compressed file gave 12 of 15 with the same settings, and solved all 20 replies to the four new coding tasks. 
+
+**Second finding, 1 January 2027: the quick settings look usable only if the prompt is precise.** With the 11GB file, low and `medium` effort are about 3-10 times quicker than `xhigh`. When the prompt gave the array layout, both had 5 of 5 plausible after a retry. When it did not, 13 of 20 scripts silently used the wrong part of the image, against 0 of 10 at `xhigh`. Low effort also solved all 20 coding tasks. This fits the intended workflow, where a stronger model writes the specification. See "Local model results".
 
 The three `pixi.lock` files used on the cluster are in git, so later runs use the same package versions. The root and `eval/` ones were made on the cluster, and the `llama/` one on the Windows PC. Pixi on the cluster has since renamed a platform label in the `llama/` one, with the same packages.
 
 **Next steps:**
 
-1. Record the `retry`, `evaluate` and `tasks` results for low and `medium` effort, and compare all three efforts on quality and waiting time.
-2. Run the speed test with 1 to 16 requests at once (see "Speed test"). `retry` needs a server too, so finish it before changing servers. Also try speculative decoding.
+1. Get the 6 new retry replies into git.
+2. Run the speed test with 1 to 16 requests at once (see "Speed test"). Also try speculative decoding.
 3. Run Qwen4 35B-A3B (`serve-qwen4`), which should be much faster. Muse Glimmer comes after it.
 4. Build the other six tasks, and make them harder than the first four.
 5. Get the user's manual counts, then add accuracy scoring. Start with image 16, and count without looking at the contact sheet, which shows the models' counts. The user has seen the sheet, at least for image 10.
 6. Have the user judge the other overlays in the contact sheet, especially image 16.
 7. Ask whether to build the function lookup tool. See "Proposed next experiments".
-8. Add plots to `README.md`, if they make the results clearer. Wait until the low and `medium` quality results and the speed test are in. Likely candidates are quality against waiting time for each model and effort, and speed per request and in total against the number of requests at once.
+8. Add plots to `README.md`, if they make the results clearer. The quality results for all three efforts are in, but the speed test is not. Likely candidates are quality against waiting time for each model and effort, and speed per request and in total against the number of requests at once.
 9. See "Not built yet" for the rest.
 
-`README.md` (added 1 January 2027) explains the project to colleagues and summarises the key findings in tables. Update it whenever results here change.
+`README.md` (added 1 January 2027) explains the project to colleagues and summarises the key findings in tables. Update it whenever results here change. The repo is public, including this file, and its licence is GPL v3.
 
 The user runs all cluster commands and pastes back the output. They sync code with git: commit and push from the Windows PC, then pull on the cluster.
 
@@ -304,7 +306,7 @@ Investigated 30 December 2026, **not done**. `serve` and `eval` could be two env
 Suggested 30 December 2026. **Only `medium` effort has been agreed.**
 
 - **Function lookup tool:** let the model ask for the real signature and documentation of a function in the installed libraries, or be told that it does not exist. No internet is needed. 7 of the 8 first-try crashes were wrong function names or misused `label()` calls. The server already has tool calls turned on, but they have not been tested. Run lookups in the sandbox or the `eval` environment, never in vLLM's. Report the results separately, because the cloud baselines had no tools.
-- **`medium` effort:** agreed, and replies collected for the 11GB file on 31 December. It takes only slightly longer than low. Whether it is more reliable is not known yet.
+- **`medium` effort:** agreed, and replies collected for the 11GB file on 31 December. It takes only slightly longer than low, and was not clearly more reliable: slightly better at cell counting, worse on `csv_header`.
 - **Up to three retries:** `retry.py` allows one. Two of the four scripts that still fail have a second error that the first one hid.
 
 ### Agreed tasks from the user's repos
@@ -493,7 +495,37 @@ The causes of the crashes are confirmed by the error messages. The rest come fro
 
 ### Qwen3.8 27B, 3.2-bit (11GB file), low and medium reasoning effort
 
-Collected 31 December 2026, with the same server, prompts and seeds as `xhigh`. **Waiting times only:** the quality results are still to come. Medians per first reply, with 4 requests at once:
+Collected 31 December 2026, with the same server, prompts and seeds as `xhigh`. Retried and run on the cluster with `evaluate` and `tasks`, reported 1 January 2027.
+
+**Cell counting**, channels-last images. Each cell is plausible / silently wrong / failed. "Plausible" means close to the cloud baselines, **not accurate**:
+
+| Prompt | Low, first try | Low, after a retry | `medium`, first try | `medium`, after a retry |
+|---|---|---|---|---|
+| `specific` | 1 / 4 / 0 | 1 / 4 / 0 | 3 / 1 / 1 | 3 / 2 / 0 |
+| `clarified` | 1 / 3 / 1 | 1 / 4 / 0 | 1 / 3 / 1 | 1 / 3 / 1 |
+| `corrected` | 4 / 0 / 1 | 5 / 0 / 0 | 3 / 0 / 2 | 5 / 0 / 0 |
+| **Total** | **6 / 7 / 2** | **7 / 8 / 0** | **7 / 4 / 4** | **9 / 5 / 1** |
+
+- **All 13 silent errors come from `img[0]`**, which takes the first row of pixels instead of the nuclear channel. Confirmed by reading the first replies. Several state the assumption in a comment, but none checks it. Counts are 0-2, or the 3, 5, 8, 13, 230 (or 253) pattern.
+- **A retry can turn a crash into a silent error.** This happened to `clarified` 03 at low effort and `specific` 04 at `medium`, which reports 0 cells on every image.
+- **`corrected` is the only prompt that gives the layout**, and it also describes the nuclei, so the benefit cannot be pinned on the layout alone.
+- **Against full precision at low effort:** 8 silent errors against 2, and 1 of 5 plausible on `specific` against 5 of 5. Compression may cost more at low effort, but the samples are small and the server differs too.
+- **Image 10:** 6 of 7 plausible scripts at low effort and 7 of 9 at `medium` are within the user's 22-24. The others gave 25.
+- **Channel order:** of the 20 `specific` and `clarified` scripts, three gave the same counts both ways: `clarified` 05 at low, and `specific` 01 and 05 at `medium`.
+- **Wrong filename in the table:** `specific` 02 at low, and `clarified` 01 and 02 and `specific` 05 at `medium`.
+- **Mean tokens per reply, with retries:** 1,765 at low and 2,438 at `medium`, against 21,332 at `xhigh`.
+
+**Coding tasks**, first tries only:
+
+| Task | Low | `medium` | `xhigh` |
+|---|---|---|---|
+| `array_ranges`, `sacct`, `markdown_list` | 15 of 15 | 15 of 15 | 15 of 15 |
+| `csv_header` | 5 of 5 | 1 of 5 | 5 of 5 |
+
+- **`csv_header` at `medium`:** 02, 03 and 04 found the cause, but read the file with `header=None` and then drop the header row. pandas takes the number of columns from the first line, so this crashes on the example file in the prompt. 05 has no code. Running the fix once would have shown the error.
+- **No silent errors** in any of the 60 replies. Low beating `medium` may be chance.
+
+**Waiting times**, medians per first reply, with 4 requests at once:
 
 | Task | Low | `medium` | `xhigh` |
 |---|---|---|---|
