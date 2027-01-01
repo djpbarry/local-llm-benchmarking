@@ -32,7 +32,7 @@ All replies and retries so far are in git, and no cluster output is outstanding.
 **Working on the cluster:**
 
 - vLLM serves Qwen3.8 27B at full precision on the A100.
-- All 41 evaluation tests passed on 1 January 2027, and `baseline` matches all 80 channels-last counts.
+- All 41 evaluation tests passed on 1 January 2027 (three more have been added since, and pass on the Windows PC), and `baseline` matches all 80 channels-last counts.
 - `generate`, `retry` and `evaluate` work. The 38 full-precision Qwen replies in git (15 at low effort, 15 at `xhigh` and 8 retries) have been evaluated.
 - `sheet` works. The user has opened the contact sheet and looked at image 10.
 
@@ -46,12 +46,12 @@ The three `pixi.lock` files used on the cluster are in git, so later runs use th
 
 **Next steps:**
 
-An outside review, `RECOMMENDATIONS.md`, was considered on 1 January 2027, and the order below takes it into account. **The user asked for this plan to be written down, not built.** Get a "go ahead" before starting steps 1, 4 or 6.
+An outside review, `RECOMMENDATIONS.md`, was considered on 1 January 2027, and the order below takes it into account. **The user asked for this plan to be written down, not built.** The user gave the go-ahead for steps 1 and 4 later that day. Step 6 still needs one.
 
-1. **Layout-only prompt.** Write a prompt that is `clarified.md` plus only the array shape and channel order, add it to `config.toml`, and have the user approve the wording before collecting replies. It shows whether the layout is enough to prevent silent errors. `corrected.md` also describes the nuclei, calls `img` a NumPy array and says `filename` is already defined, so this does not separate those.
+1. **Layout-only prompt:** written on 1 January 2027 as `prompts/layout.md`, and in `config.toml` as `layout`. It is `clarified.md` plus one line giving the array shape and channel order. **The user must approve the wording before any replies are collected.** It shows whether the layout is enough to prevent silent errors. `corrected.md` also describes the nuclei, calls `img` a NumPy array and says `filename` is already defined, so this does not separate those.
 2. **Full-precision Qwen, low effort:** done, and added to `README.md`. See "Qwen3.8 27B, full precision, low effort: coding tasks".
 3. **11GB Qwen:** `delaunay`, `scaling_fit` and `grow_cells` at low effort, and the layout-only prompt at low and `medium` effort, five replies each. Then run `tasks`, `retry` and `evaluate`.
-4. **Let the model run its own code**, as a separate mode. This is the most valuable step, and can be built while 2 and 3 run. See "Letting the model run its own code".
+4. **Let the model run its own code**, as a separate mode. This is the most valuable step. `tool_check.py`, which tests tool calls, is written but has not been run on a real server. Its result decides between tool calls and a simple loop, and the mode itself is built after that. See "Letting the model run its own code".
 5. **Qwen4 35B-A3B** (`serve-qwen4`) at low effort on everything. It should be much faster. Muse Glimmer comes after it. Then add tasks that change several files or a longer script, and build tasks 4, 6 and 10 if they are still needed.
 6. **Cloud comparison:** the coding tasks and cell counting, five replies each, starting with DeepSeek Flash. Check its current name, settings and price first. Nothing loads `.env` yet, so that needs adding. The user has to agree the cost and run it with their own key.
 
@@ -228,7 +228,8 @@ In `eval/`, with its own pixi environment. Run these from `eval/`:
 
 | Command | What it does |
 |---|---|
-| `pixi run test` | Runs the 41 tests |
+| `pixi run test` | Runs the 44 tests |
+| `pixi run python tool_check.py --model <id>` | Checks that a local server handles tool calls. Nothing the model writes is run |
 | `pixi run speed --model <id>` | Measures speed with 1, 2, 4, 8 and 16 requests at once. Options: `--at-once`, `--tokens`, `--reply`. See "Speed test" |
 | `pixi run baseline` | Runs the 8 saved cloud responses and compares the counts with "Baseline results" |
 | `pixi run generate` | Requests replies from the models in `config.toml`. Options: `--models`, `--scenarios`, `--repeats` (default 5), `--force` |
@@ -240,7 +241,7 @@ In `eval/`, with its own pixi environment. Run these from `eval/`:
 | File | Purpose |
 |---|---|
 | `config.toml` | Models and scenarios. `params` is added to each request |
-| `prompts/` | `specific.md` is the unchanged original. `clarified.md` differs only in clearly asking for a count. `corrected.md` also gives the array shape, channel order and what the nuclei look like |
+| `prompts/` | `specific.md` is the unchanged original. `clarified.md` differs only in clearly asking for a count. `layout.md` adds one line to that, with the array shape and channel order. `corrected.md` also gives the array shape, channel order and what the nuclei look like |
 | `generate.py` | Saves the full reply, settings, token counts and timing as `responses/<scenario>__<model id>__<repeat>.json`, with the code in a matching `.py` |
 | `retry.py`, `prompts/retry.md` | Saves second tries as `responses/<name>__retry.json` and `.py`, with the error that was sent |
 | `runner.py` | Runs each script in a sandbox with a timeout |
@@ -269,7 +270,7 @@ Images go in `eval/data/` and outputs in `eval/results/`. Git ignores both.
 pixi run --no-install --manifest-path ../testing/pixi.toml python -m unittest test_counts test_generate test_report test_retry test_tasks
 ```
 
-29 of these 30 pass every time. `test_levels`, which tests `speed_test.py` with a stand-in server, sometimes times out on this PC (about half of the runs on 1 January 2027). The cause is not known. Giving the stand-in's replies a `Content-Length` did not stop it. `test_tasks` is slow on this PC because the user's own `compress_indices` takes about 25 seconds in the `check_thousands` check: starting subshells is slow on Windows. It timed out once beside other work, so on 1 January 2027 the user agreed to raise that check's limit from 30 to 60 seconds. What counts as correct did not change. `test_runner` needs `bwrap`, so run it on the cluster. The new sandbox code for tasks (`run_task`, and the shared `run_sandboxed`) now works on the cluster: `tasks` ran all 20 replies.
+32 of these 33 pass every time. `test_levels`, which tests `speed_test.py` with a stand-in server, sometimes times out on this PC (about half of the runs on 1 January 2027). The cause is not known. Giving the stand-in's replies a `Content-Length` did not stop it. `test_tasks` is slow on this PC because the user's own `compress_indices` takes about 25 seconds in the `check_thousands` check: starting subshells is slow on Windows. It timed out once beside other work, so on 1 January 2027 the user agreed to raise that check's limit from 30 to 60 seconds. What counts as correct did not change. `test_runner` needs `bwrap`, so run it on the cluster. The new sandbox code for tasks (`run_task`, and the shared `run_sandboxed`) now works on the cluster: `tasks` ran all 20 replies.
 
 ### Speed test
 
@@ -370,8 +371,9 @@ Suggested 30 December 2026. **Only `medium` effort has been agreed.**
 
 ### Letting the model run its own code
 
-Planned 1 January 2027, from `RECOMMENDATIONS.md`. **Not built.** The model runs code in the sandbox, sees the output and revises before its final answer. Three of the four `medium` failures on `csv_header` crash on the example in the prompt, so one run would have exposed them.
+Planned 1 January 2027, from `RECOMMENDATIONS.md`. The user gave the go-ahead the same day. **Only the tool call check is built.** The model runs code in the sandbox, sees the output and revises before its final answer. Three of the four `medium` failures on `csv_header` crash on the example in the prompt, so one run would have exposed them.
 
+- **First, run `tool_check.py` on both servers.** It asks the model to run a given script through a tool, returns a made-up result, and reports four things: whether the tool was called, whether the code arrived unchanged, whether the result was used, and whether the model can see its own earlier reasoning. If calls are missed or code is damaged, use a simple loop that runs the code block in each reply instead.
 - **Never reveal the hidden checks**, their results or how many passed. `run_task` copies `check.py` into the same folder as the solution, so the model's own runs need a separate route that leaves it out.
 - **Give it only what a user would have:** the prompt, its examples and, for cell counting, image 10.
 - **Limits:** about five runs, with a limit on the time for each and on total tokens.

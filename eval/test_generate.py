@@ -11,7 +11,8 @@ from pathlib import Path
 from unittest import mock
 
 import speed_test
-from generate import extract_code, request_reply
+import tool_check
+from generate import HERE, extract_code, request_reply
 
 
 class ExtractCode(unittest.TestCase):
@@ -65,6 +66,54 @@ class Request(unittest.TestCase):
         self.assertEqual((seen["body"]["seed"], seen["body"]["temperature"]), (3, 0.5))
         self.assertEqual((record["code"], record["finish_reason"]), ("x = 1", "stop"))
         self.assertEqual(record["message"]["reasoning"], "hmm")
+
+
+class LayoutPrompt(unittest.TestCase):
+    def test_only_one_line_is_added(self):
+        clarified, layout = (
+            (HERE / "prompts" / f"{name}.md").read_text(encoding="utf-8").strip().splitlines()
+            for name in ("clarified", "layout")
+        )
+        self.assertEqual(layout[:-1], clarified)
+        self.assertIn("(501, 667, 4)", layout[-1])
+
+
+class ToolCheck(unittest.TestCase):
+    """The tool call check, against made-up replies."""
+
+    def try_with(self, arguments, answer="It is 48213.", reads_reasoning=True):
+        sent = []
+
+        def fake_ask(model, body):
+            sent.append(body)
+            if len(body["messages"]) == 1:
+                call = {"id": "c1", "type": "function",
+                        "function": {"name": "run_code", "arguments": arguments}}
+                message = {"content": None, "reasoning": "hmm", "tool_calls": [call] if arguments else []}
+            else:
+                message = {"content": answer}
+            seen = reads_reasoning and any(m.get("reasoning_content") for m in body["messages"])
+            return {"message": message, "finish_reason": "stop",
+                    "usage": {"prompt_tokens": 20 if seen else 10}}
+
+        with mock.patch.object(tool_check, "ask", fake_ask):
+            return tool_check.try_once({"model": "m"}, 1), sent
+
+    def test_everything_works(self):
+        found, sent = self.try_with(json.dumps({"code": tool_check.CODE + "\n"}))
+        self.assertEqual(
+            found, {"called": True, "code": True, "answered": True, "reasoning": True, "note": ""}
+        )
+        self.assertEqual([m["role"] for m in sent[1]["messages"]], ["user", "assistant", "tool"])
+        self.assertEqual(sent[1]["messages"][2]["tool_call_id"], "c1")
+
+    def test_problems_are_reported(self):
+        good = json.dumps({"code": tool_check.CODE})
+        self.assertIn("0 calls", self.try_with(None)[0]["note"])
+        self.assertIn("bad arguments", self.try_with("{oops")[0]["note"])
+        self.assertFalse(self.try_with(json.dumps({"code": "print(1)"}))[0]["code"])
+        self.assertFalse(self.try_with(good, answer="I do not know")[0]["answered"])
+        self.assertFalse(self.try_with(good, reads_reasoning=False)[0]["reasoning"])
 
 
 class Speed(unittest.TestCase):

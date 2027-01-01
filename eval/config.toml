@@ -178,6 +178,10 @@ name = "clarified"     # as specific, but clearly asks for a count
 prompt_file = "prompts/clarified.md"
 
 [[scenarios]]
+name = "layout"        # as clarified, but states the array shape and channel order
+prompt_file = "prompts/layout.md"
+
+[[scenarios]]
 name = "corrected"     # states the array shape and what the nuclei look like
 prompt_file = "prompts/corrected.md"
 

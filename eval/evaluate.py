@@ -95,7 +95,7 @@ def main():
 
     print("\nCounts per image with channels last. With channels first: 'same' is how many of the")
     print("10 counts were unchanged, 'silent' how many changed or vanished without an error.")
-    print("The corrected prompt says channels are last, so do not hold those two against it.")
+    print("The layout and corrected prompts say channels are last, so do not hold those two against them.")
     print("'file' is how many successful channels-last runs put the right filename in the table.\n")
     print(f"{'reply':<48}" + "".join(f"{s[-2:]:>8}" for s in stems) + f"{'same':>7}{'silent':>8}{'file':>8}")
     print_rows(records, with_code, stems)
