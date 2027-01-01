@@ -1,0 +1,46 @@
+{
+  "scenario": "array_ranges",
+  "model_id": "qwen3.8-27b-3.2bit-low",
+  "repeat": 1,
+  "quantisation": "GGUF IQ3_S 3.23 bits (byteshape), 11.0GB",
+  "reasoning": "low",
+  "language": "bash",
+  "started": "2026-12-31T21:33:32+00:00",
+  "seconds": 53.2,
+  "concurrency": 4,
+  "finish_reason": "stop",
+  "usage": {
+    "completion_tokens": 1772,
+    "prompt_tokens": 223,
+    "total_tokens": 1995,
+    "prompt_tokens_details": {
+      "cached_tokens": 30
+    }
+  },
+  "server": "b1-9b3fb67",
+  "n_code_blocks": 1,
+  "code": "compress_indices() {\n    if [ $# -eq 0 ]; then\n        echo \"\"\n        return\n    fi\n\n    local args=( \"$@\" )\n    local n=${#args[@]}\n    local result=()\n    local start=${args[0]}\n    local prev=${args[0]}\n\n    for (( i=1; i<n; i++ )); do\n        local cur=${args[i]}\n        if (( cur == prev + 1 )); then\n            prev=$cur\n        else\n            if (( start == prev )); then\n                result+=(\"$start\")\n            else\n                result+=(\"$start-$prev\")\n            fi\n            start=$cur\n            prev=$cur\n        fi\n    done\n\n    if (( start == prev )); then\n        result+=(\"$start\")\n    else\n        result+=(\"$start-$prev\")\n    fi\n\n    local IFS=','\n    echo \"${result[*]}\"\n}",
+  "request": {
+    "model": "qwen3.8-27b-3.23bpw",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Slurm's `sbatch --array` option refuses very long lists of task numbers, so I want to shorten them by using ranges.\n\nWrite a Bash function called `compress_indices`. Its arguments are zero or more whole numbers, each larger than the one\nbefore. It prints them on one line, separated by commas, with every run of two or more consecutive numbers written as a\nrange. For example:\n\n* `compress_indices 0 1 2 3 7 9 10` prints `0-3,7,9-10`\n* `compress_indices 5` prints `5`\n* `compress_indices` with no arguments prints an empty line\n\nIt must work in Bash 4.4 and cope with several thousand arguments.\n\nReply with only the function, in a single Bash code block. Do not include any code that calls it."
+      }
+    ],
+    "max_tokens": 49152,
+    "temperature": 1.0,
+    "top_p": 0.95,
+    "top_k": 20,
+    "min_p": 0.0,
+    "chat_template_kwargs": {
+      "reasoning_effort": "low"
+    },
+    "seed": 1
+  },
+  "message": {
+    "role": "assistant",
+    "content": "```bash\ncompress_indices() {\n    if [ $# -eq 0 ]; then\n        echo \"\"\n        return\n    fi\n\n    local args=( \"$@\" )\n    local n=${#args[@]}\n    local result=()\n    local start=${args[0]}\n    local prev=${args[0]}\n\n    for (( i=1; i<n; i++ )); do\n        local cur=${args[i]}\n        if (( cur == prev + 1 )); then\n            prev=$cur\n        else\n            if (( start == prev )); then\n                result+=(\"$start\")\n            else\n                result+=(\"$start-$prev\")\n            fi\n            start=$cur\n            prev=$cur\n        fi\n    done\n\n    if (( start == prev )); then\n        result+=(\"$start\")\n    else\n        result+=(\"$start-$prev\")\n    fi\n\n    local IFS=','\n    echo \"${result[*]}\"\n}\n```",
+    "reasoning_content": "Let me think about this carefully.\n\nThe function `compress_indices` takes zero or more strictly increasing whole numbers and compresses consecutive runs into ranges.\n\nAlgorithm:\n1. If no arguments, print an empty line (just a newline).\n2. If one argument, print it.\n3. Otherwise, iterate through the arguments, tracking the start of a current run. When the next number is not consecutive (i.e., `next != current + 1`), we finalize the current run:\n   - If the run has length 1, just output the number.\n   - If the run has length >= 2, output `start-end`.\n   - Then start a new run with the current number.\n\nLet me think about efficiency for several thousand arguments. A simple loop through the array should be fine.\n\nLet me write this:\n\n```bash\ncompress_indices() {\n    if [ $# -eq 0 ]; then\n        echo \"\"\n        return\n    fi\n\n    local IFS=','\n    local result=()\n    local start=$1\n    local prev=$1\n\n    for (( i=1; i<$#; i++ )); do\n        local cur=$1\n        shift\n        if (( cur == prev + 1 )); then\n            prev=$cur\n        else\n            if (( start == prev )); then\n                result+=(\"$start\")\n            else\n                result+=(\"$start-$prev\")\n            fi\n            start=$cur\n            prev=$cur\n        fi\n    done\n\n    # Finalize the last run\n    if (( start == prev )); then\n        result+=(\"$start\")\n    else\n        result+=(\"$start-$prev\")\n    fi\n\n    echo \"${result[*]}\"\n}\n```\n\nWait, I'm using `shift` in a loop which is O(n) per shift in some shells... actually in Bash, `shift` on the positional parameters is O(1) in practice (it adjusts an index). But actually, for several thousand arguments, `shift` might be slow because each shift decrements an offset but the array itself... let me think. In Bash, `shift` is implemented by adjusting an offset variable, so it's O(1). But actually, I'm not 100% sure about Bash 4.4. Let me use a different approach with an array to be safe.\n\nActually, let me use a proper array approach:\n\n```bash\ncompress_indices() {\n    if [ $# -eq 0 ]; then\n        echo \"\"\n        return\n    fi\n\n    local result=()\n    local start=$1\n    local prev=$1\n\n    for (( i=1; i<$#; i++ )); do\n        local cur=\"${!i}\"  # Hmm, this won't work for positional params\n    done\n}\n```\n\nWait, positional parameters can't be accessed via `${!i}` directly like that. Let me think...\n\nActually, in Bash you can do `\"$i\"` but that's the literal. You need to use `shift` or copy to an array.\n\nLet me just use `shift` - it's O(1) in Bash:\n\n```bash\ncompress_indices() {\n    if [ $# -eq 0 ]; then\n        echo \"\"\n        return\n    fi\n\n    local result=()\n    local start=$1\n    local prev=$1\n\n    shift\n\n    while [ $# -gt 0 ]; do\n        local cur=$1\n        shift\n        if (( cur == prev + 1 )); then\n            prev=$cur\n        else\n            if (( start == prev )); then\n                result+=(\"$start\")\n            else\n                result+=(\"$start-$prev\")\n            fi\n            start=$cur\n            prev=$cur\n        fi\n    done\n\n    if (( start == prev )); then\n        result+=(\"$start\")\n    else\n        result+=(\"$start-$prev\")\n    fi\n\n    local IFS=','\n    echo \"${result[*]}\"\n}\n```\n\nActually, for several thousand arguments, `shift` in a loop should be fine since it's O(1). But let me consider an alternative: copy args to a local array first.\n\n```bash\ncompress_indices() {\n    if [ $# -eq 0 ]; then\n        echo \"\"\n        return\n    fi\n\n    local args=( \"$@\" )\n    local n=${#args[@]}\n    local result=()\n    local start=${args[0]}\n    local prev=${args[0]}\n\n    for (( i=1; i<n; i++ )); do\n        local cur=${args[i]}\n        if (( cur == prev + 1 )); then\n            prev=$cur\n        else\n            if (( start == prev )); then\n                result+=(\"$start\")\n            else\n                result+=(\"$start-$prev\")\n            fi\n            start=$cur\n            prev=$cur\n        fi\n    done\n\n    if (( start == prev )); then\n        result+=(\"$start\")\n    else\n        result+=(\"$start-$prev\")\n    fi\n\n    local IFS=','\n    echo \"${result[*]}\"\n}\n```\n\nThis is cleaner and avoids the `shift` loop. Copying args to a local array is O(n) but that's fine.\n\nLet me verify with the examples:\n- `compress_indices 0 1 2 3 7 9 10`:\n  - start=0, prev=0\n  - i=1: cur=1, 1==0+1, prev=1\n  - i=2: cur=2, 2==1+1, prev=2\n  - i=3: cur=3, 3==2+1, prev=3\n  - i=4: cur=7, 7!=3+1, start==prev? 0!=3, so result+=(\"0-3\"), start=7, prev=7\n  - i=5: cur=9, 9!=7+1, start==prev? 7==7, so result+=(\"7\"), start=9, prev=9\n  - i=6: cur=10, 10==9+1, prev=10\n  - Final: start=9, prev=10, 9!=10, result+=(\"9-10\")\n  - result = (0-3, 7, 9-10)\n  - Output: `0-3,7,9-10` ✓\n\n- `compress_indices 5`:\n  - start=5, prev=5\n  - loop doesn't execute (n=1, i starts at 1)\n  - Final: start==prev, result+=(\"5\")\n  - Output: `5` ✓\n\n- `compress_indices`:\n  - $# -eq 0, echo \"\", return\n  - Output: empty line ✓\n\nLooks good. Let me also make sure `echo \"\"` prints an empty line - yes, it prints a newline.\n\nOne concern: `local IFS=','` - this is fine, it only affects the expansion of `${result[*]}`.\n\nI think this solution is correct and efficient for several thousand arguments."
+  }
+}

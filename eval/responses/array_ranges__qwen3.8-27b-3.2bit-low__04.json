@@ -1,0 +1,46 @@
+{
+  "scenario": "array_ranges",
+  "model_id": "qwen3.8-27b-3.2bit-low",
+  "repeat": 4,
+  "quantisation": "GGUF IQ3_S 3.23 bits (byteshape), 11.0GB",
+  "reasoning": "low",
+  "language": "bash",
+  "started": "2026-12-31T21:34:25+00:00",
+  "seconds": 55.7,
+  "concurrency": 4,
+  "finish_reason": "stop",
+  "usage": {
+    "completion_tokens": 1874,
+    "prompt_tokens": 223,
+    "total_tokens": 2097,
+    "prompt_tokens_details": {
+      "cached_tokens": 219
+    }
+  },
+  "server": "b1-9b3fb67",
+  "n_code_blocks": 1,
+  "code": "compress_indices() {\n    if [ $# -eq 0 ]; then\n        echo \"\"\n        return\n    fi\n\n    local start=$1 prev=$1\n    local parts=()\n\n    shift\n    for n in \"$@\"; do\n        if [ \"$n\" -eq $((prev + 1)) ]; then\n            prev=$n\n        else\n            if [ \"$prev\" -gt \"$start\" ]; then\n                parts+=(\"${start}-${prev}\")\n            else\n                parts+=(\"${start}\")\n            fi\n            start=$n\n            prev=$n\n        fi\n    done\n\n    if [ \"$prev\" -gt \"$start\" ]; then\n        parts+=(\"${start}-${prev}\")\n    else\n        parts+=(\"${start}\")\n    fi\n\n    local IFS=,\n    echo \"${parts[*]}\"\n}",
+  "request": {
+    "model": "qwen3.8-27b-3.23bpw",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Slurm's `sbatch --array` option refuses very long lists of task numbers, so I want to shorten them by using ranges.\n\nWrite a Bash function called `compress_indices`. Its arguments are zero or more whole numbers, each larger than the one\nbefore. It prints them on one line, separated by commas, with every run of two or more consecutive numbers written as a\nrange. For example:\n\n* `compress_indices 0 1 2 3 7 9 10` prints `0-3,7,9-10`\n* `compress_indices 5` prints `5`\n* `compress_indices` with no arguments prints an empty line\n\nIt must work in Bash 4.4 and cope with several thousand arguments.\n\nReply with only the function, in a single Bash code block. Do not include any code that calls it."
+      }
+    ],
+    "max_tokens": 49152,
+    "temperature": 1.0,
+    "top_p": 0.95,
+    "top_k": 20,
+    "min_p": 0.0,
+    "chat_template_kwargs": {
+      "reasoning_effort": "low"
+    },
+    "seed": 4
+  },
+  "message": {
+    "role": "assistant",
+    "content": "```bash\ncompress_indices() {\n    if [ $# -eq 0 ]; then\n        echo \"\"\n        return\n    fi\n\n    local start=$1 prev=$1\n    local parts=()\n\n    shift\n    for n in \"$@\"; do\n        if [ \"$n\" -eq $((prev + 1)) ]; then\n            prev=$n\n        else\n            if [ \"$prev\" -gt \"$start\" ]; then\n                parts+=(\"${start}-${prev}\")\n            else\n                parts+=(\"${start}\")\n            fi\n            start=$n\n            prev=$n\n        fi\n    done\n\n    if [ \"$prev\" -gt \"$start\" ]; then\n        parts+=(\"${start}-${prev}\")\n    else\n        parts+=(\"${start}\")\n    fi\n\n    local IFS=,\n    echo \"${parts[*]}\"\n}\n```",
+    "reasoning_content": "The user wants a Bash function called `compress_indices` that:\n1. Takes zero or more whole numbers (each larger than the one before - so they're strictly increasing)\n2. Prints them on one line, separated by commas\n3. Runs of two or more consecutive numbers are written as `start-end`\n4. Single numbers are just written as the number\n\nExamples:\n- `compress_indices 0 1 2 3 7 9 10` → `0-3,7,9-10`\n- `compress_indices 5` → `5`\n- `compress_indices` → empty line (just a newline)\n\nConstraints:\n- Bash 4.4 compatible\n- Must handle several thousand arguments (so need to be efficient, avoid forking subshells unnecessarily)\n\nLet me think about the algorithm:\n1. If no arguments, just print a newline (empty line)\n2. Otherwise, iterate through the arguments tracking:\n   - The start of the current run\n   - Whether we're in a run of consecutive numbers\n\nAlgorithm:\n- Start with the first number as `start`\n- For each subsequent number, check if it's `prev + 1` (consecutive)\n- If it is, extend the run\n- If it isn't, output the previous run (if length >= 2, write `start-prev`, else write `start`), then start a new run\n\nLet me think about efficiency for several thousand arguments. In Bash, iterating through an array is fine. The key is to avoid spawning external processes in a loop.\n\nLet me write this:\n\n```bash\ncompress_indices() {\n    if [ $# -eq 0 ]; then\n        echo \"\"\n        return\n    fi\n\n    local start=$1 prev=$1\n    local result=\"\"\n    \n    shift\n    for n in \"$@\"; do\n        if [ \"$n\" -eq $((prev + 1)) ]; then\n            prev=$n\n        else\n            if [ \"$prev\" -gt \"$start\" ]; then\n                result+=\"${start}-${prev},\"\n            else\n                result+=\"${start},\"\n            fi\n            start=$n\n            prev=$n\n        fi\n    done\n    \n    # Handle the last run\n    if [ \"$prev\" -gt \"$start\" ]; then\n        result+=\"${start}-${prev}\"\n    else\n        result+=\"${start}\"\n    fi\n    \n    echo \"$result\"\n}\n```\n\nWait, let me check with the examples:\n- `compress_indices 0 1 2 3 7 9 10`:\n  - start=0, prev=0\n  - n=1: 1 == 0+1, prev=1\n  - n=2: 2 == 1+1, prev=2\n  - n=3: 3 == 2+1, prev=3\n  - n=7: 7 != 3+1, output \"0-3,\", start=7, prev=7\n  - n=9: 9 != 7+1, output \"7,\", start=9, prev=9\n  - n=10: 10 == 9+1, prev=10\n  - End: output \"9-10\"\n  - Result: \"0-3,7,9-10\" ✓\n\n- `compress_indices 5`:\n  - start=5, prev=5\n  - No more arguments\n  - End: prev==start, output \"5\"\n  - Result: \"5\" ✓\n\n- `compress_indices`:\n  - $# == 0, echo \"\"\n  - Result: empty line ✓\n\nThis looks correct. Let me also consider: the problem says \"each larger than the one before\" so we don't need to handle equal or decreasing numbers.\n\nFor efficiency with several thousand arguments, this is O(n) with no forks in the loop. The string concatenation with `+=` in Bash is O(n) total (well, actually in Bash it's O(n²) in the worst case due to string copying, but for several thousand arguments it should be fine). Actually, in Bash, `result+=` does create a new string each time, which is O(n²) total. For \"several thousand\" arguments (say 10,000), that's 10,000 string copies of growing length. Each string is at most maybe 20 characters per entry, so the total string length is at most ~200,000 characters. 10,000 * 200,000 = 2 billion character copies... that might be slow.\n\nHmm, but \"several thousand\" is probably like 5,000-10,000. Let me think if there's a better way.\n\nAlternative: use a temporary approach where we build it up piece by piece. Actually, for \"several thousand\" arguments in Bash, the `+=` approach should be acceptable. Bash string operations on a few hundred thousand characters are fast enough. The total number of range entries would be at most n (in the worst case where no numbers are consecutive), so we'd have at most n string appends, each to a string of at most ~20*n characters. For n=10,000, that's about 10,000 * 200,000 = 2 billion bytes total copied. That's actually quite a lot...\n\nA better approach might be to use an array of parts and join at the end, or to use `printf` in a loop. But `printf` in a loop would fork... actually no, `printf` is a builtin in Bash.\n\nActually, let me reconsider. Using `printf -v` or just `printf` builtin won't fork. But building up a string with `+=` is the standard approach.\n\nAlternatively, I could collect parts in an array and then join with commas:\n\n```bash\ncompress_indices() {\n    if [ $# -eq 0 ]; then\n        echo \"\"\n        return\n    fi\n\n    local start=$1 prev=$1\n    local parts=()\n    \n    shift\n    for n in \"$@\"; do\n        if [ \"$n\" -eq $((prev + 1)) ]; then\n            prev=$n\n        else\n            if [ \"$prev\" -gt \"$start\" ]; then\n                parts+=(\"${start}-${prev}\")\n            else\n                parts+=(\"${start}\")\n            fi\n            start=$n\n            prev=$n\n        fi\n    done\n    \n    if [ \"$prev\" -gt \"$start\" ]; then\n        parts+=(\"${start}-${prev}\")\n    else\n        parts+=(\"${start}\")\n    fi\n    \n    local IFS=,\n    echo \"${parts[*]}\"\n}\n```\n\nThis is cleaner and avoids the repeated string concatenation issue. The array append is O(1) amortized, and the final join is O(n). This is better for large inputs.\n\nWait, but `local IFS=,` - does that work? Yes, `local IFS=,` sets IFS to comma for the scope of the function. Then `\"${parts[*]}\"` joins with the first character of IFS, which is `,`.\n\nActually, I need to be careful. `local IFS=,` - the `,` is a single character, so `${parts[*]}` will join with `,`. That's correct.\n\nLet me verify once more with the examples. This looks good and efficient.\n\nOne more thought: for Bash 4.4, all of these features (arrays, `+=` for arrays, `local`, arithmetic) are available. Good.\n\nI'll go with the array approach for better performance."
+  }
+}
