@@ -232,7 +232,7 @@ Images go in `eval/data/` and outputs in `eval/results/`. Git ignores both.
 **On the Windows PC**, use the user's `testing/` environment, which has the same main package versions as `eval/`. Do not use environments from their other repos, or install packages without asking. From `eval/`:
 
 ```bash
-../testing/.pixi/envs/default/python.exe -m unittest test_counts test_generate test_report test_retry test_tasks
+pixi run --no-install --manifest-path ../testing/pixi.toml python -m unittest test_counts test_generate test_report test_retry test_tasks
 ```
 
 All 27 of these pass. `test_runner` needs `bwrap`, so run it on the cluster. The new sandbox code for tasks (`run_task`, and the shared `run_sandboxed`) now works on the cluster: `tasks` ran all 20 replies.
@@ -520,6 +520,10 @@ Counting nuclei is short and standard, so good models may all pass. Design the r
 - The report says whether a 16GB or 24GB card would be enough, or that neither is worthwhile, and whether running models on the cluster is practical.
 
 ## Working with the user
+
+What Claude may do without asking, must ask about and must never do is in the file below. `.claude/settings.json` enforces the parts that can be written as rules.
+
+@WORKING_AGREEMENT.md
 
 - They work in biology and computer science/ML, so standard Python and image analysis need no explanation.
 - Say clearly what has been tested and what has not.
