@@ -46,13 +46,37 @@ The three `pixi.lock` files used on the cluster are in git, so later runs use th
 
 **Next steps:**
 
-1. While vLLM is running, give the full-precision Qwen all seven coding tasks at low effort (`qwen3.8-27b-bf16-low`), as it has not been given any. Optionally find where vLLM slows down, with `speed --at-once 32 64`.
-2. Collect replies to `delaunay`, `scaling_fit` and `grow_cells` from the 11GB Qwen at low effort, and run `tasks`. Speculative decoding has not been tried.
-3. Run Qwen4 35B-A3B (`serve-qwen4`) at low effort, which should be much faster. Muse Glimmer comes after it. Build tasks 4, 6 and 10 if they are still needed.
-4. Get the user's manual counts, then add accuracy scoring. Start with image 16, and count without looking at the contact sheet, which shows the models' counts. The user has seen the sheet, at least for image 10.
-5. Have the user judge the other overlays in the contact sheet, especially image 16.
-6. Ask whether to build the function lookup tool. See "Proposed next experiments".
-7. See "Not built yet" for the rest.
+An outside review, `RECOMMENDATIONS.md`, was considered on 1 January 2027, and the order below takes it into account. **The user asked for this plan to be written down, not built.** Get a "go ahead" before starting steps 1, 4 or 6.
+
+1. **Layout-only prompt.** Write a prompt that is `clarified.md` plus only the array shape and channel order, add it to `config.toml`, and have the user approve the wording before collecting replies. It shows whether the layout is enough to prevent silent errors. `corrected.md` also describes the nuclei, calls `img` a NumPy array and says `filename` is already defined, so this does not separate those.
+2. **Full-precision Qwen, low effort** (`qwen3.8-27b-bf16-low`, on vLLM): all seven coding tasks, as it has not been given any. Optionally find where vLLM slows down, with `speed --at-once 32 64`.
+3. **11GB Qwen:** `delaunay`, `scaling_fit` and `grow_cells` at low effort, and the layout-only prompt at low and `medium` effort, five replies each. Then run `tasks`, `retry` and `evaluate`.
+4. **Let the model run its own code**, as a separate mode. This is the most valuable step, and can be built while 2 and 3 run. See "Letting the model run its own code".
+5. **Qwen4 35B-A3B** (`serve-qwen4`) at low effort on everything. It should be much faster. Muse Glimmer comes after it. Then add tasks that change several files or a longer script, and build tasks 4, 6 and 10 if they are still needed.
+6. **Cloud comparison:** the coding tasks and cell counting, five replies each, starting with DeepSeek Flash. Check its current name, settings and price first. Nothing loads `.env` yet, so that needs adding. The user has to agree the cost and run it with their own key.
+
+At any time, without a GPU:
+
+- **Manual counts**, then accuracy scoring. Start with image 16, and count without looking at the contact sheet, which shows the models' counts. The user has seen the sheet, at least for image 10. Write down the rules first (touching nuclei, the image edge, small specks), and ask a second person to count too if possible.
+- **Overlays:** have the user judge the others in the contact sheet, especially image 16.
+
+**Waiting for the user to decide:**
+
+- Tool calls or a simple loop for running code? Claude suggests tool calls, after a short test on both servers, with the loop as the fallback.
+- Build the function lookup tool at the same time? Claude and the review both suggest testing it separately.
+- Pay for a cloud comparison?
+- Move the cluster details out of this public file? They would stay in the git history.
+
+Speculative decoding has not been tried. See "Not built yet" for the rest.
+
+**How strong the findings are** (Fisher's exact test, from the review, recalculated by Claude). Replies share prompts and seeds, so the evidence is a little weaker than these suggest:
+
+| Claim, for the 11GB file | p |
+|---|---|
+| Low and `medium` effort: fewer silent errors with the precise prompt (0 of 10 against 13 of 20) | 0.001 |
+| Low effort: more silent errors than full precision (8 of 15 against 2 of 15) | 0.05, and the servers differ |
+| `medium` worse than low at coding (16 of 20 against 20 of 20) | 0.11, or 0.048 for `csv_header` alone |
+| `xhigh`: worse than full precision (12 of 15 against 14 of 15) | 0.60, so not shown |
 
 `README.md` (added 1 January 2027) explains the project to colleagues and summarises the key findings in tables. Update it whenever results here change. Its two plots are drawn by `plots/make_plots.py` from numbers typed at the top of that file, because the raw results are not in git. To redraw them on the Windows PC, run `pixi run --no-install --manifest-path testing/pixi.toml python plots/make_plots.py` from the project directory. The repo is public, including this file, and its licence is GPL v3.
 
@@ -338,6 +362,18 @@ Suggested 30 December 2026. **Only `medium` effort has been agreed.**
 - **Function lookup tool:** let the model ask for the real signature and documentation of a function in the installed libraries, or be told that it does not exist. No internet is needed. 7 of the 8 first-try crashes were wrong function names or misused `label()` calls. The server already has tool calls turned on, but they have not been tested. Run lookups in the sandbox or the `eval` environment, never in vLLM's. Report the results separately, because the cloud baselines had no tools.
 - **`medium` effort:** agreed, and replies collected for the 11GB file on 31 December. It takes only slightly longer than low, and was not clearly more reliable: slightly better at cell counting, worse on `csv_header`.
 - **Up to three retries:** `retry.py` allows one. Two of the four scripts that still fail have a second error that the first one hid.
+
+### Letting the model run its own code
+
+Planned 1 January 2027, from `RECOMMENDATIONS.md`. **Not built.** The model runs code in the sandbox, sees the output and revises before its final answer. Three of the four `medium` failures on `csv_header` crash on the example in the prompt, so one run would have exposed them.
+
+- **Never reveal the hidden checks**, their results or how many passed. `run_task` copies `check.py` into the same folder as the solution, so the model's own runs need a separate route that leaves it out.
+- **Give it only what a user would have:** the prompt, its examples and, for cell counting, image 10.
+- **Limits:** about five runs, with a limit on the time for each and on total tokens.
+- **Sandbox rules stay the same:** no network, no API keys, no unsandboxed fallback.
+- **Save every step**, with its code, output, tokens and time.
+- **Report it separately** from single replies, with the same prompts, seeds and repeats: solved, silent, error, no code, total wait and total tokens.
+- **Start with** the 11GB Qwen at low and `medium` effort, including `specific` and `clarified`. The main question is whether it also reduces silent errors. It may not, because a script that counts 3 cells gives no error.
 
 ### Agreed tasks from the user's repos
 

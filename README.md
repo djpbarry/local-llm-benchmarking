@@ -124,15 +124,19 @@ These are cell counts for two of the 10 images, from one saved reply per model. 
 ### What to bear in mind
 
 - **Small samples:** with 15 replies per setting, only large differences mean much.
-- **Waiting times** in the cell counting and coding tables were measured on an A100 with up to four requests running at once. A home card will differ.
+- **Waiting times** in the cell counting and coding tables were measured on an A100 with up to four requests running at once. For the 11GB version, each request ran at about 33 tokens per second. That is also the [published speed](https://byteshape.com/blogs/Qwen3.8-27B/) for the same file on an RTX 5060 Ti 16GB, so a 16GB card might give similar waits **for one request at a time**. This is an estimate, not a measurement. It ignores the time to read long prompts, and memory would be tight on 16GB, especially at the highest effort.
 - **The cloud comparison is not like for like:** those models had one reply each, and were not given a retry or the coding tasks.
 
 ## Still to come
 
-- How many requests vLLM can handle before it slows down, and whether long replies change that
-- Other models: Qwen4 35B-A3B and Muse Glimmer 1.5 30B
-- Accuracy against manual cell counts
 - Results for three harder coding tasks, which have been written but not yet given to a model
+- Coding task results for the full-precision version
+- Whether stating the image layout is enough to prevent silent errors, or whether the rest of the precise prompt matters too
+- Whether the quick settings do better when the model can run its own code before answering
+- Other models: Qwen4 35B-A3B and Muse Glimmer 1.5 30B
+- A cloud model on the same coding tasks, if the cost is agreed
+- Accuracy against manual cell counts
+- How many requests vLLM can handle before it slows down, and whether long replies change that
 
 ## Running it
 

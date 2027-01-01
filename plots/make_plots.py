@@ -101,7 +101,8 @@ def plot_speed():
                 list(levels), values, color=colour, linewidth=2, marker="o", markersize=8,
                 markeredgecolor="white", markeredgewidth=1.5, label=name, clip_on=False,
             )
-            for x in (min(levels), max(levels)):
+            # Both panels start from the same numbers, so only label those on the first
+            for x in (min(levels), max(levels)) if panel == 0 else (max(levels),):
                 # Label the lowest point underneath, so that it misses the line above
                 others = [other[x][panel] for other in SPEED.values() if x in other]
                 lowest = len(others) > 1 and levels[x][panel] == min(others)
