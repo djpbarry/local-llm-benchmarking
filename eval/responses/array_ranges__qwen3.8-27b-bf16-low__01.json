@@ -1,0 +1,48 @@
+{
+  "scenario": "array_ranges",
+  "model_id": "qwen3.8-27b-bf16-low",
+  "repeat": 1,
+  "quantisation": "none (bfloat16)",
+  "reasoning": "low",
+  "language": "bash",
+  "started": "2027-01-01T16:58:35+00:00",
+  "seconds": 64.1,
+  "concurrency": 4,
+  "finish_reason": "stop",
+  "usage": {
+    "prompt_tokens": 223,
+    "total_tokens": 2029,
+    "completion_tokens": 1806,
+    "completion_tokens_details": {
+      "reasoning_tokens": 1599
+    }
+  },
+  "server": "vllm-0.36.0-b39754c6",
+  "n_code_blocks": 1,
+  "code": "compress_indices() {\n    (( $# == 0 )) && { echo; return; }\n\n    local -a a=(\"$@\")\n    local n=${#a[@]}\n    local out=()\n    local start=${a[0]}\n    local prev=${a[0]}\n\n    for (( i=1; i<n; i++ )); do\n        local curr=${a[i]}\n        if (( curr == prev + 1 )); then\n            prev=$curr\n        else\n            if (( start == prev )); then\n                out+=(\"$start\")\n            else\n                out+=(\"$start-$prev\")\n            fi\n            start=$curr\n            prev=$curr\n        fi\n    done\n\n    if (( start == prev )); then\n        out+=(\"$start\")\n    else\n        out+=(\"$start-$prev\")\n    fi\n\n    local IFS=,\n    echo \"${out[*]}\"\n}",
+  "request": {
+    "model": "Qwen/Qwen3.8-27B",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Slurm's `sbatch --array` option refuses very long lists of task numbers, so I want to shorten them by using ranges.\n\nWrite a Bash function called `compress_indices`. Its arguments are zero or more whole numbers, each larger than the one\nbefore. It prints them on one line, separated by commas, with every run of two or more consecutive numbers written as a\nrange. For example:\n\n* `compress_indices 0 1 2 3 7 9 10` prints `0-3,7,9-10`\n* `compress_indices 5` prints `5`\n* `compress_indices` with no arguments prints an empty line\n\nIt must work in Bash 4.4 and cope with several thousand arguments.\n\nReply with only the function, in a single Bash code block. Do not include any code that calls it."
+      }
+    ],
+    "max_tokens": 32768,
+    "temperature": 1.0,
+    "top_p": 0.95,
+    "top_k": 20,
+    "chat_template_kwargs": {
+      "reasoning_effort": "low"
+    },
+    "seed": 1
+  },
+  "message": {
+    "role": "assistant",
+    "content": "\n\n```bash\ncompress_indices() {\n    (( $# == 0 )) && { echo; return; }\n\n    local -a a=(\"$@\")\n    local n=${#a[@]}\n    local out=()\n    local start=${a[0]}\n    local prev=${a[0]}\n\n    for (( i=1; i<n; i++ )); do\n        local curr=${a[i]}\n        if (( curr == prev + 1 )); then\n            prev=$curr\n        else\n            if (( start == prev )); then\n                out+=(\"$start\")\n            else\n                out+=(\"$start-$prev\")\n            fi\n            start=$curr\n            prev=$curr\n        fi\n    done\n\n    if (( start == prev )); then\n        out+=(\"$start\")\n    else\n        out+=(\"$start-$prev\")\n    fi\n\n    local IFS=,\n    echo \"${out[*]}\"\n}\n```",
+    "refusal": null,
+    "audio": null,
+    "function_call": null,
+    "reasoning": "Let me think about this carefully.\n\nI need to write a Bash function called `compress_indices` that:\n1. Takes zero or more whole numbers as arguments, each strictly larger than the previous\n2. Prints them on one line separated by commas\n3. Runs of two or more consecutive numbers are written as ranges (e.g., `0-3`)\n4. Must work in Bash 4.4\n5. Must cope with several thousand arguments\n\nApproach:\n- Iterate through the arguments\n- Track the start of the current \"run\"\n- When we find a gap (next number is not current + 1), we close the current run\n- If the run length is >= 2, output as `start-end`, otherwise just output the number\n- Handle the empty case (no arguments → empty line)\n\nLet me think about the algorithm:\n\n```\ncompress_indices() {\n    if (( $# == 0 )); then\n        echo \"\"\n        return\n    fi\n\n    local result=()\n    local start=$1\n    local prev=$1\n\n    for (( i=1; i<${#}; i++ )); do\n        local curr=${!i}  # Hmm, this won't work for args\n        # Actually I should use positional parameters differently\n    done\n}\n```\n\nWait, for several thousand arguments, I need to be careful about performance. Let me think about using a shift-based approach or array approach.\n\nActually, for several thousand arguments, using `shift` in a loop would be O(n²) because each shift moves all elements. Better to use an array or index into `$@`.\n\nLet me use an array approach:\n\n```bash\ncompress_indices() {\n    if (( $# == 0 )); then\n        echo\n        return\n    fi\n\n    local -a nums=(\"$@\")\n    local n=${#nums[@]}\n    local out=()\n    local start=${nums[0]}\n    local prev=${nums[0]}\n\n    for (( i=1; i<n; i++ )); do\n        local curr=${nums[i]}\n        if (( curr == prev + 1 )); then\n            prev=$curr\n        else\n            if (( start == prev )); then\n                out+=(\"$start\")\n            else\n                out+=(\"$start-$prev\")\n            fi\n            start=$curr\n            prev=$curr\n        fi\n    done\n\n    # Handle the last run\n    if (( start == prev )); then\n        out+=(\"$start\")\n    else\n        out+=(\"$start-$prev\")\n    fi\n\n    # Join with commas\n    local IFS=,\n    echo \"${out[*]}\"\n}\n```\n\nWait, let me reconsider. Using `local -a nums=(\"$@\")` for several thousand arguments should be fine in Bash 4.4. The array copy is O(n) which is acceptable.\n\nActually, I can avoid the array copy by using index arithmetic on positional parameters:\n\n```bash\ncompress_indices() {\n    if (( $# == 0 )); then\n        echo\n        return\n    fi\n\n    local out=()\n    local n=$#\n    local start prev curr\n\n    # Get first arg\n    start=$1\n    prev=$1\n\n    for (( i=2; i<=n; i++ )); do\n        eval \"curr=\\${$i}\"  # This is slow and ugly\n    done\n}\n```\n\nHmm, `eval` is slow. Better to use the array approach or `shift`. Actually, let me just use the array approach - it's clean and O(n):\n\n```bash\ncompress_indices() {\n    (( $# == 0 )) && { echo; return; }\n\n    local -a a=(\"$@\")\n    local n=${#a[@]}\n    local out=()\n    local start=${a[0]}\n    local prev=${a[0]}\n\n    for (( i=1; i<n; i++ )); do\n        local curr=${a[i]}\n        if (( curr == prev + 1 )); then\n            prev=$curr\n        else\n            if (( start == prev )); then\n                out+=(\"$start\")\n            else\n                out+=(\"$start-$prev\")\n            fi\n            start=$curr\n            prev=$curr\n        fi\n    done\n\n    if (( start == prev )); then\n        out+=(\"$start\")\n    else\n        out+=(\"$start-$prev\")\n    fi\n\n    local IFS=,\n    echo \"${out[*]}\"\n}\n```\n\nThis looks good. Let me verify with the examples:\n\n1. `compress_indices 0 1 2 3 7 9 10`\n   - a=(0 1 2 3 7 9 10), n=7\n   - start=0, prev=0\n   - i=1: curr=1, 1==0+1 → prev=1\n   - i=2: curr=2, 2==1+1 → prev=2\n   - i=3: curr=3, 3==2+1 → prev=3\n   - i=4: curr=7, 7≠3+1 → start≠prev (0≠3) → out+=(\"0-3\"), start=7, prev=7\n   - i=5: curr=9, 9≠7+1 → start==prev (7==7) → out+=(\"7\"), start=9, prev=9\n   - i=6: curr=10, 10==9+1 → prev=10\n   - End: start=9, prev=10, start≠prev → out+=(\"9-10\")\n   - out=(0-3 7 9-10)\n   - IFS=, → \"0-3,7,9-10\" ✓\n\n2. `compress_indices 5`\n   - a=(5), n=1\n   - start=5, prev=5\n   - Loop doesn't execute (i=1, n=1, so i<n is false)\n   - End: start==prev → out+=(\"5\")\n   - out=(5)\n   - \"5\" ✓\n\n3. `compress_indices`\n   - $# == 0 → echo (empty line) ✓\n\nThis looks correct and efficient. The array copy is O(n), the loop is O(n), and the final join is O(n). Total is O(n) which handles several thousand arguments fine.\n\nOne concern: `local -a a=(\"$@\")` - is this efficient for several thousand args? Yes, it's a single array assignment, which is O(n). Much better than repeated `shift`.\n\nLet me also consider: should I use `printf '%s\\n'` instead of `echo`? For safety with potential edge cases, but since we're just printing numbers and dashes and commas, `echo` is fine. Actually, let me use `printf` to be extra safe.\n\nActually `echo` is fine here since the output will never start with `-` (it starts with a digit) and won't contain backslashes. Let me keep it simple with `echo`.\n\nWait, one more thought - the `local IFS=,` only affects the current function scope, so that's clean.\n\nI'm satisfied with this solution.\n"
+  }
+}

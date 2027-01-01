@@ -1,0 +1,48 @@
+{
+  "scenario": "array_ranges",
+  "model_id": "qwen3.8-27b-bf16-low",
+  "repeat": 5,
+  "quantisation": "none (bfloat16)",
+  "reasoning": "low",
+  "language": "bash",
+  "started": "2027-01-01T16:59:39+00:00",
+  "seconds": 38.8,
+  "concurrency": 4,
+  "finish_reason": "stop",
+  "usage": {
+    "prompt_tokens": 223,
+    "total_tokens": 1310,
+    "completion_tokens": 1087,
+    "completion_tokens_details": {
+      "reasoning_tokens": 884
+    }
+  },
+  "server": "vllm-0.36.0-b39754c6",
+  "n_code_blocks": 1,
+  "code": "compress_indices() {\n    if [ $# -eq 0 ]; then\n        printf '\\n'\n        return\n    fi\n\n    local result=\"\"\n    local start=$1 prev=$1\n    shift\n\n    for num in \"$@\"; do\n        if [ \"$num\" -eq $((prev + 1)) ]; then\n            prev=$num\n        else\n            if [ \"$start\" -ne \"$prev\" ]; then\n                result+=\"${result:+,}${start}-${prev}\"\n            else\n                result+=\"${result:+,}${start}\"\n            fi\n            start=$num\n            prev=$num\n        fi\n    done\n\n    if [ \"$start\" -ne \"$prev\" ]; then\n        result+=\"${result:+,}${start}-${prev}\"\n    else\n        result+=\"${result:+,}${start}\"\n    fi\n\n    printf '%s\\n' \"$result\"\n}",
+  "request": {
+    "model": "Qwen/Qwen3.8-27B",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Slurm's `sbatch --array` option refuses very long lists of task numbers, so I want to shorten them by using ranges.\n\nWrite a Bash function called `compress_indices`. Its arguments are zero or more whole numbers, each larger than the one\nbefore. It prints them on one line, separated by commas, with every run of two or more consecutive numbers written as a\nrange. For example:\n\n* `compress_indices 0 1 2 3 7 9 10` prints `0-3,7,9-10`\n* `compress_indices 5` prints `5`\n* `compress_indices` with no arguments prints an empty line\n\nIt must work in Bash 4.4 and cope with several thousand arguments.\n\nReply with only the function, in a single Bash code block. Do not include any code that calls it."
+      }
+    ],
+    "max_tokens": 32768,
+    "temperature": 1.0,
+    "top_p": 0.95,
+    "top_k": 20,
+    "chat_template_kwargs": {
+      "reasoning_effort": "low"
+    },
+    "seed": 5
+  },
+  "message": {
+    "role": "assistant",
+    "content": "\n\n```bash\ncompress_indices() {\n    if [ $# -eq 0 ]; then\n        printf '\\n'\n        return\n    fi\n\n    local result=\"\"\n    local start=$1 prev=$1\n    shift\n\n    for num in \"$@\"; do\n        if [ \"$num\" -eq $((prev + 1)) ]; then\n            prev=$num\n        else\n            if [ \"$start\" -ne \"$prev\" ]; then\n                result+=\"${result:+,}${start}-${prev}\"\n            else\n                result+=\"${result:+,}${start}\"\n            fi\n            start=$num\n            prev=$num\n        fi\n    done\n\n    if [ \"$start\" -ne \"$prev\" ]; then\n        result+=\"${result:+,}${start}-${prev}\"\n    else\n        result+=\"${result:+,}${start}\"\n    fi\n\n    printf '%s\\n' \"$result\"\n}\n```",
+    "refusal": null,
+    "audio": null,
+    "function_call": null,
+    "reasoning": "The user wants a Bash function called `compress_indices` that:\n1. Takes zero or more whole numbers as arguments, each larger than the one before\n2. Prints them on one line separated by commas\n3. Runs of 2+ consecutive numbers become ranges (e.g., `0-3`)\n4. Single numbers stay as-is (e.g., `7`)\n5. No arguments prints an empty line\n6. Must work in Bash 4.4 and handle several thousand arguments\n\nLet me think about the approach:\n\n- Iterate through the arguments\n- Track the start of a current \"run\" of consecutive numbers\n- When a number is not consecutive with the previous one, close the current run and start a new one\n- At the end, close the last run\n\nFor efficiency with several thousand arguments, I should avoid subshells and expensive operations. Using a simple loop with string concatenation should be fine.\n\nLet me write this:\n\n```bash\ncompress_indices() {\n    if [ $# -eq 0 ]; then\n        printf '\\n'\n        return\n    fi\n    \n    local result=\"\"\n    local start=$1 prev=$1\n    shift\n    \n    for num in \"$@\"; do\n        if [ \"$num\" -eq $((prev + 1)) ]; then\n            prev=$num\n        else\n            if [ \"$start\" -ne \"$prev\" ]; then\n                result+=\"${result:+,}${start}-${prev}\"\n            else\n                result+=\"${result:+,}${start}\"\n            fi\n            start=$num\n            prev=$num\n        fi\n    done\n    \n    # Close the last run\n    if [ \"$start\" -ne \"$prev\" ]; then\n        result+=\"${result:+,}${start}-${prev}\"\n    else\n        result+=\"${result:+,}${start}\"\n    fi\n    \n    printf '%s\\n' \"$result\"\n}\n```\n\nWait, let me think about performance. With several thousand arguments, the loop with string concatenation should be fine in Bash 4.4. Bash string concatenation with `+=` is efficient enough for a few thousand items.\n\nActually, let me reconsider. The `-eq` test with arithmetic might be slightly slow for thousands of args, but it should still be fine. The main concern is that we're not spawning subshells or doing expensive operations.\n\nLet me trace through the example:\n- `compress_indices 0 1 2 3 7 9 10`\n- start=0, prev=0\n- num=1: 1 == 0+1, so prev=1\n- num=2: 2 == 1+1, so prev=2\n- num=3: 3 == 2+1, so prev=3\n- num=7: 7 != 3+1, so close run: start=0 != prev=3, result=\"0-3\". start=7, prev=7\n- num=9: 9 != 7+1, so close run: start=7 == prev=7, result=\"0-3,7\". start=9, prev=9\n- num=10: 10 == 9+1, so prev=10\n- End: start=9 != prev=10, result=\"0-3,7,9-10\"\n\nThat's correct!\n\nLet me also verify `compress_indices 5`:\n- start=5, prev=5, no more args\n- End: start=5 == prev=5, result=\"5\"\n\nAnd `compress_indices` (no args):\n- Prints empty line\n\nThis all looks correct. Let me also consider edge cases:\n- Two consecutive: `compress_indices 1 2` → start=1, prev=2 at end → \"1-2\" ✓\n- Two non-consecutive: `compress_indices 1 3` → start=1==prev=1, result=\"1\", start=3, prev=3, end: result=\"1,3\" ✓\n\nI think this solution is clean and efficient. Let me finalize it.\n"
+  }
+}

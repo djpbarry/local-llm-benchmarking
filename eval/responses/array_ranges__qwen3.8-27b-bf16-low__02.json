@@ -1,0 +1,48 @@
+{
+  "scenario": "array_ranges",
+  "model_id": "qwen3.8-27b-bf16-low",
+  "repeat": 2,
+  "quantisation": "none (bfloat16)",
+  "reasoning": "low",
+  "language": "bash",
+  "started": "2027-01-01T16:58:41+00:00",
+  "seconds": 39.8,
+  "concurrency": 4,
+  "finish_reason": "stop",
+  "usage": {
+    "prompt_tokens": 223,
+    "total_tokens": 1345,
+    "completion_tokens": 1122,
+    "completion_tokens_details": {
+      "reasoning_tokens": 941
+    }
+  },
+  "server": "vllm-0.36.0-b39754c6",
+  "n_code_blocks": 1,
+  "code": "compress_indices() {\n    if (( $# == 0 )); then\n        echo \"\"\n        return\n    fi\n\n    local -a parts=()\n    local start prev\n\n    start=$1\n    prev=$1\n    shift\n\n    for num in \"$@\"; do\n        if (( num == prev + 1 )); then\n            prev=$num\n        else\n            if (( start == prev )); then\n                parts+=(\"$start\")\n            else\n                parts+=(\"$start-$prev\")\n            fi\n            start=$num\n            prev=$num\n        fi\n    done\n\n    if (( start == prev )); then\n        parts+=(\"$start\")\n    else\n        parts+=(\"$start-$prev\")\n    fi\n\n    local IFS=','\n    echo \"${parts[*]}\"\n}",
+  "request": {
+    "model": "Qwen/Qwen3.8-27B",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Slurm's `sbatch --array` option refuses very long lists of task numbers, so I want to shorten them by using ranges.\n\nWrite a Bash function called `compress_indices`. Its arguments are zero or more whole numbers, each larger than the one\nbefore. It prints them on one line, separated by commas, with every run of two or more consecutive numbers written as a\nrange. For example:\n\n* `compress_indices 0 1 2 3 7 9 10` prints `0-3,7,9-10`\n* `compress_indices 5` prints `5`\n* `compress_indices` with no arguments prints an empty line\n\nIt must work in Bash 4.4 and cope with several thousand arguments.\n\nReply with only the function, in a single Bash code block. Do not include any code that calls it."
+      }
+    ],
+    "max_tokens": 32768,
+    "temperature": 1.0,
+    "top_p": 0.95,
+    "top_k": 20,
+    "chat_template_kwargs": {
+      "reasoning_effort": "low"
+    },
+    "seed": 2
+  },
+  "message": {
+    "role": "assistant",
+    "content": "\n\n```bash\ncompress_indices() {\n    if (( $# == 0 )); then\n        echo \"\"\n        return\n    fi\n\n    local -a parts=()\n    local start prev\n\n    start=$1\n    prev=$1\n    shift\n\n    for num in \"$@\"; do\n        if (( num == prev + 1 )); then\n            prev=$num\n        else\n            if (( start == prev )); then\n                parts+=(\"$start\")\n            else\n                parts+=(\"$start-$prev\")\n            fi\n            start=$num\n            prev=$num\n        fi\n    done\n\n    if (( start == prev )); then\n        parts+=(\"$start\")\n    else\n        parts+=(\"$start-$prev\")\n    fi\n\n    local IFS=','\n    echo \"${parts[*]}\"\n}\n```",
+    "refusal": null,
+    "audio": null,
+    "function_call": null,
+    "reasoning": "The user wants a Bash function called `compress_indices` that:\n1. Takes zero or more whole numbers as arguments, each larger than the one before (strictly increasing)\n2. Prints them on one line, comma-separated\n3. Runs of 2+ consecutive numbers become ranges (e.g., `0-3`)\n4. Must work in Bash 4.4 and handle several thousand arguments\n\nLet me think about the approach:\n\n- Iterate through the arguments\n- Track the start of a current \"run\" (consecutive sequence)\n- When we find a gap, close the current run and start a new one\n- At the end, close the last run\n- A run of length 1 is just a number, a run of length 2+ is `start-end`\n\nFor performance with several thousand arguments, I should avoid building up a string with repeated concatenation (which is O(n²) in Bash). Instead, I can use an array to collect the pieces and then join them.\n\nLet me think about the algorithm:\n\n```bash\ncompress_indices() {\n    local -a parts=()\n    local start prev\n    \n    if (( $# == 0 )); then\n        echo \"\"\n        return\n    fi\n    \n    start=$1\n    prev=$1\n    shift\n    \n    for num in \"$@\"; do\n        if (( num == prev + 1 )); then\n            prev=$num\n        else\n            if (( start == prev )); then\n                parts+=(\"$start\")\n            else\n                parts+=(\"$start-$prev\")\n            fi\n            start=$num\n            prev=$num\n        fi\n    done\n    \n    # Close the last run\n    if (( start == prev )); then\n        parts+=(\"$start\")\n    else\n        parts+=(\"$start-$prev\")\n    fi\n    \n    # Join with commas\n    local IFS=','\n    echo \"${parts[*]}\"\n}\n```\n\nWait, let me reconsider. Using `local IFS=','` and `\"${parts[*]}\"` should work efficiently. The array approach avoids repeated string concatenation.\n\nLet me trace through the example:\n- `compress_indices 0 1 2 3 7 9 10`\n- start=0, prev=0, then process 1, 2, 3, 7, 9, 10\n- num=1: 1==0+1, prev=1\n- num=2: 2==1+1, prev=2\n- num=3: 3==2+1, prev=3\n- num=7: 7!=3+1, so add \"0-3\", start=7, prev=7\n- num=9: 9!=7+1, so add \"7\", start=9, prev=9\n- num=10: 10==9+1, prev=10\n- End: start=9, prev=10, add \"9-10\"\n- parts = (\"0-3\" \"7\" \"9-10\")\n- Output: \"0-3,7,9-10\" ✓\n\n- `compress_indices 5`:\n- start=5, prev=5, no more args\n- End: start==prev, add \"5\"\n- parts = (\"5\")\n- Output: \"5\" ✓\n\n- `compress_indices` (no args):\n- Prints empty line ✓\n\nThis looks correct. Let me also make sure it handles the edge case of exactly two consecutive numbers: `compress_indices 3 4` should print `3-4`.\n- start=3, prev=3, process 4\n- num=4: 4==3+1, prev=4\n- End: start=3, prev=4, add \"3-4\"\n- Output: \"3-4\" ✓\n\nAnd two non-consecutive: `compress_indices 3 5`:\n- start=3, prev=3, process 5\n- num=5: 5!=3+1, add \"3\", start=5, prev=5\n- End: start==prev, add \"5\"\n- Output: \"3,5\" ✓\n\nThis looks good. The function is O(n) in time and space, which should handle several thousand arguments fine in Bash 4.4.\n"
+  }
+}
