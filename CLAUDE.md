@@ -26,7 +26,7 @@ All replies and retries so far are in git, and no cluster output is outstanding.
 **In progress:**
 
 - **Compressed Qwen files and two other models:** the 11GB Qwen file has been fully tested at low, `medium` and `xhigh` effort. The other files have not been run. See "Qwen3.8 27B, 3.2-bit".
-- **Ten new tasks from the user's repos:** the task framework and seven tasks are built. Tasks 1, 2, 7 and 9 have been tested on the cluster. Tasks 3, 5 and 8, which are harder, were added on 1 January 2027. Their tests pass on the Windows PC but have not been run on the cluster, and no model has been given them. The user approved the prompts the same day, so they are now fixed.
+- **Ten new tasks from the user's repos:** the task framework and seven tasks are built. Tasks 3, 5 and 8, which are harder, were added on 1 January 2027. All seven pass their tests on the cluster, and the full-precision Qwen has been given them at low effort. The user approved the prompts the same day, so they are now fixed.
 - **Speed test:** done for the 11GB Qwen with llama.cpp and the full-precision Qwen with vLLM. See "Speed test".
 
 **Working on the cluster:**
@@ -49,7 +49,7 @@ The three `pixi.lock` files used on the cluster are in git, so later runs use th
 An outside review, `RECOMMENDATIONS.md`, was considered on 1 January 2027, and the order below takes it into account. **The user asked for this plan to be written down, not built.** Get a "go ahead" before starting steps 1, 4 or 6.
 
 1. **Layout-only prompt.** Write a prompt that is `clarified.md` plus only the array shape and channel order, add it to `config.toml`, and have the user approve the wording before collecting replies. It shows whether the layout is enough to prevent silent errors. `corrected.md` also describes the nuclei, calls `img` a NumPy array and says `filename` is already defined, so this does not separate those.
-2. **Full-precision Qwen, low effort** (`qwen3.8-27b-bf16-low`, on vLLM): all seven coding tasks, as it has not been given any. Optionally find where vLLM slows down, with `speed --at-once 32 64`.
+2. **Full-precision Qwen, low effort:** done, and added to `README.md`. See "Qwen3.8 27B, full precision, low effort: coding tasks".
 3. **11GB Qwen:** `delaunay`, `scaling_fit` and `grow_cells` at low effort, and the layout-only prompt at low and `medium` effort, five replies each. Then run `tasks`, `retry` and `evaluate`.
 4. **Let the model run its own code**, as a separate mode. This is the most valuable step, and can be built while 2 and 3 run. See "Letting the model run its own code".
 5. **Qwen4 35B-A3B** (`serve-qwen4`) at low effort on everything. It should be much faster. Muse Glimmer comes after it. Then add tasks that change several files or a longer script, and build tasks 4, 6 and 10 if they are still needed.
@@ -296,10 +296,15 @@ pixi run --no-install --manifest-path ../testing/pixi.toml python -m unittest te
 | 4 | 28.1 | 112.2 | 8.9 min |
 | 8 | 26.8 | 214.3 | 9.3 min |
 | 16 | 24.9 | 397.9 | 10.0 min |
+| 32 | 21.4 | 682.2 | 11.7 min |
+| 64 | 16.8 | 850.7 | 14.9 min |
 
-- **Hardly any slowdown:** 16 at once gets through 13.9 times as much work as one at a time, and each reply takes 1.15 times as long. Its limit has not been reached.
+The last two rows are from a second run the same day.
+
+- **Hardly any slowdown up to 16:** it gets through 13.9 times as much work as one at a time, and each reply takes 1.15 times as long.
+- **It levels off after 32:** 32 at once does 23.8 times as much work (each reply 1.3 times as long), and 64 does 29.6 times (1.7 times as long). Going from 32 to 64 adds only 25%.
 - **Against the 11GB file on llama.cpp:** slower for 1-4 requests at once, and faster for 8 or more (1.6 times as much work in total at 16).
-- **Estimated wait for a 1,700-token reply:** 59 s alone and 68 s with 16 at once.
+- **Estimated wait for a 1,700-token reply:** 59 s alone, 68 s with 16 at once, 79 s with 32 and 101 s with 64.
 - **Model and server both differ**, so this does not show how much comes from each.
 - **Long replies:** vLLM had room for 318,743 tokens of context, so 16 requests can average about 19,900 tokens each, including the prompt. Some `xhigh` replies are longer, so 16 at once might have to wait for space. This has not been tested.
 
@@ -554,7 +559,7 @@ The causes of the crashes are confirmed by the error messages. The rest come fro
 - **Two retries failed on a second error:** `clarified` 01 (missing NumPy import, then an array shape error in the overlay) and `clarified` 05 (`connectivity=8`, then `labels, n = label(...)` without `return_num=True`).
 - **Other first-try failures, all fixed:** `ndimage.threshold_otsu`, `connectivity=3`, and `cv2`, which is not installed and which the prompt does not rule out.
 - **Channel order:** the 7 `specific` and `clarified` scripts that gave counts gave the same ones in both orders on every image.
-- **Coding tasks:** 20 of 20 solved first time, with no silent errors. These four tasks are too easy to separate models at `xhigh`, but may still separate low and `medium` effort. The full-precision model has not been given them.
+- **Coding tasks:** 20 of 20 solved first time, with no silent errors. These four tasks are too easy to separate models at `xhigh`, but may still separate low and `medium` effort. The full-precision model has only been given them at low effort.
 - **Tokens, cell counting:** median 15,217 per first reply, and mean 21,332 with retries, against 14,761 and 16,558 at full precision.
 - **Waiting time:** median 474 seconds for cell counting. By task, the medians were 370 (`array_ranges`), 716 (`markdown_list`), 785 (`sacct`) and 935 (`csv_header`). The longest took 1,297 seconds.
 - **Speed:** 27-33 tokens per second per request with 4 at once. One request alone is quicker, at 53 (see "Speed test"). The wait comes from the number of reasoning tokens. The cluster's advantage is running requests in parallel.
@@ -604,6 +609,29 @@ Collected 31 December 2026, with the same server, prompts and seeds as `xhigh`. 
 - **Low and `medium` are about 3-10 times quicker than `xhigh`**, and close to each other.
 - **No reply was cut off by the token limit.**
 - **One reply has no code:** `csv_header` 05 at `medium`. It never found the bug, reasoned in circles for 37,323 tokens (960 seconds), and stopped mid-sentence with an empty reply. Count it as a failure and do not request it again. It shows that a long wait can end with nothing.
+
+### Qwen3.8 27B, full precision, low effort: coding tasks
+
+1 January 2027, with vLLM on the A100, 4 requests at once, first tries only. The five failed replies have been read, and all are the model's own mistakes, not faults in our checks.
+
+| Task | Solved | Silent | Error | Median wait | Median tokens |
+|---|---|---|---|---|---|
+| `array_ranges` | 4 of 5 | 1 | 0 | 53 s | 1,505 |
+| `sacct` | 5 of 5 | 0 | 0 | 137 s | 3,840 |
+| `markdown_list` | 4 of 5 | 0 | 1 | 180 s | 5,038 |
+| `csv_header` | 5 of 5 | 0 | 0 | 234 s | 6,489 |
+| `delaunay` | 4 of 5 | 0 | 1 | 97 s | 2,713 |
+| `scaling_fit` | 5 of 5 | 0 | 0 | 147 s | 4,102 |
+| `grow_cells` | 3 of 5 | 1 | 1 | 240 s | 6,690 |
+| **Total** | **30 of 35** | **2** | **3** | | |
+
+- **`array_ranges` 04 (silent):** turns a text variable into an array with `+=( )`, then prints only its first, empty element. It prints a blank line for any list.
+- **`grow_cells` 04 (silent):** passes the nuclei to `distance_transform_edt` instead of the background, so nothing ever grows.
+- **`grow_cells` 02 (error):** makes the same mistake, and also expects two results from `distance_transform_edt` without `return_indices=True`.
+- **`markdown_list` 03 (error):** puts `(?m)` in the middle of a pattern, which Python 3.11 and later refuse. It crashes on any bulleted text.
+- **`delaunay` 05 (error):** tests for a straight line with the default tolerance of `matrix_rank`, so a sloping line with rounding error is missed and still crashes.
+- **Running the code once on a normal example would show the first four.** This supports letting the model run its own code. The fifth needs an unusual test case.
+- **No sign that compression hurts here:** on the four tasks both versions have been given at low effort, full precision solved 18 of 20 and the 11GB file 20 of 20 (Fisher's exact test, p = 0.49).
 
 ## What to build
 

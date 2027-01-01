@@ -30,6 +30,7 @@ SPEED = {
     },
     "Full precision, vLLM": {
         1: (28.7, 28.7), 2: (28.8, 57.5), 4: (28.1, 112.2), 8: (26.8, 214.3), 16: (24.9, 397.9),
+        32: (21.4, 682.2), 64: (16.8, 850.7),
     },
 }
 
@@ -124,7 +125,7 @@ def plot_speed():
             *axes[0].get_legend_handles_labels(), loc="outside lower left", ncols=3, frameon=False
         )
     fig.suptitle(
-        "Sharing one A100: full precision on vLLM hardly slows down",
+        "Sharing one A100: full precision on vLLM copes best with many requests",
         x=0.01, ha="left", fontsize=13, fontweight="bold",
     )
     fig.savefig(HERE / "speed.png")

@@ -23,7 +23,7 @@ The aim is to depend less on individual AI providers, not to save money. We want
 There are two kinds of task:
 
 - **Cell counting:** count the nuclei in 10 fluorescence microscopy images, and draw the result. There are three versions of the prompt, from vague to detailed.
-- **Coding tasks:** four short tasks based on real code, marked by tests that the model does not see.
+- **Coding tasks:** seven short tasks based on real code, marked by tests that the model does not see.
 
 ## Findings so far
 
@@ -58,18 +58,23 @@ The quick settings went wrong when the prompt left something out. Two of the thr
 
 ### Coding tasks
 
-Results are for the 11GB version, with five replies per task and no retries. Each cell shows how many were solved and the median wait.
+There were five replies per task and no retries. Each cell shows how many were solved and the median wait. A dash means not tested yet.
 
-| Task | Low effort | Medium | Highest |
-|---|---|---|---|
-| Write a Bash function that shortens a list of job numbers (`array_ranges`) | 5 of 5, 53 s | 5 of 5, 60 s | 5 of 5, 6 min |
-| Read times and memory from Slurm job records (`sacct`) | 5 of 5, 2 min | 5 of 5, 3 min | 5 of 5, 13 min |
-| Fix bullet points that run together in a report (`markdown_list`) | 5 of 5, 3 min | 5 of 5, 3 min | 5 of 5, 12 min |
-| Fix a CSV reader that silently shifts columns (`csv_header`) | 5 of 5, 5 min | **1 of 5**, 5 min | 5 of 5, 16 min |
+| Task | Full precision, low effort | 11GB, low effort | 11GB, medium | 11GB, highest |
+|---|---|---|---|---|
+| Write a Bash function that shortens a list of job numbers (`array_ranges`) | 4 of 5, 53 s | 5 of 5, 53 s | 5 of 5, 60 s | 5 of 5, 6 min |
+| Read times and memory from Slurm job records (`sacct`) | 5 of 5, 2 min | 5 of 5, 2 min | 5 of 5, 3 min | 5 of 5, 13 min |
+| Fix bullet points that run together in a report (`markdown_list`) | 4 of 5, 3 min | 5 of 5, 3 min | 5 of 5, 3 min | 5 of 5, 12 min |
+| Fix a CSV reader that silently shifts columns (`csv_header`) | 5 of 5, 4 min | 5 of 5, 5 min | **1 of 5**, 5 min | 5 of 5, 16 min |
+| Fix code that crashes when linking a few cells, or cells in a line (`delaunay`) | 4 of 5, 97 s | - | - | - |
+| Fit running time against image size from messy results (`scaling_fit`) | 5 of 5, 2 min | - | - | - |
+| Grow nuclei into cells and measure them (`grow_cells`) | 3 of 5, 4 min | - | - | - |
 
-- **Low effort solved all 20**, as did the highest effort, so harder tasks are needed to find the model's limits.
-- **Medium effort solved 16 of 20.** Three of its CSV fixes found the cause of the bug, but crash on the example file in the prompt. This may be bad luck, as low effort did better.
-- **None of the 60 replies gave a wrong answer without an error.**
+- **Full precision at low effort solved 30 of 35.** Three of the failures were crashes. The other two gave wrong results with no error: one printed a blank line, and one never grew the nuclei at all.
+- **Most of those mistakes are easy to catch.** Running the code once on a normal example would have shown four of the five.
+- **There is no sign that compression hurts on these tasks.** On the first four, at low effort, the 11GB version solved 20 of 20 and full precision 18 of 20. That gap could easily be chance.
+- **Medium effort, on the 11GB version, solved 16 of 20.** Three of its CSV fixes found the cause of the bug, but crash on the example file in the prompt. This may be bad luck, as low effort did better.
+- **None of the 60 replies from the 11GB version gave a wrong answer without an error.**
 - **A long wait can end with nothing.** One medium-effort reply to `csv_header` took 16 minutes and contained no code.
 
 ### Several requests at once
@@ -85,6 +90,8 @@ A shared GPU can work on many requests at the same time. We measured two version
 | 4 | 28 | 112 | 60 s | 9 min |
 | 8 | 27 | 214 | 63 s | 9 min |
 | 16 | 25 | 398 | 68 s | 10 min |
+| 32 | 21 | 682 | 79 s | 12 min |
+| 64 | 17 | 851 | 101 s | 15 min |
 
 **Compressed (11GB), using llama.cpp:**
 
@@ -96,9 +103,9 @@ A shared GPU can work on many requests at the same time. We measured two version
 | 8 | 21 | 169 | 81 s | 12 min |
 | 16 | 16 | 252 | 108 s | 16 min |
 
-![Line charts of tokens per second for each request and in total, with 1 to 16 requests at once](plots/speed.png)
+![Line charts of tokens per second for each request and in total, with 1 to 64 requests at once](plots/speed.png)
 
-- **For a shared GPU, full precision with vLLM is the better choice.** With 16 requests at once, it gets through 14 times as much work as one at a time, and each reply takes only 15% longer.
+- **For a shared GPU, full precision with vLLM is the better choice.** With 16 requests at once, it gets through 14 times as much work as one at a time, and each reply takes only 15% longer. With 64, it gets through 30 times as much, and each reply takes 70% longer.
 - **The compressed version is quicker for one to four requests**, but slows down much more. With 16 at once, each reply takes about three times as long.
 - **We cannot say how much of this is due to the server software**, because the two versions also differ in precision.
 - **For one request at a time, the A100 is no faster than a good home card.** [Published speeds](https://byteshape.com/blogs/Qwen3.8-27B/) for the same file are 33 tokens per second on an RTX 5060 Ti 16GB, 49 on an RTX 3090 and 68 on an RTX 4090.
@@ -129,14 +136,13 @@ These are cell counts for two of the 10 images, from one saved reply per model. 
 
 ## Still to come
 
-- Results for three harder coding tasks, which have been written but not yet given to a model
-- Coding task results for the full-precision version
+- The three newest coding tasks on the 11GB version
 - Whether stating the image layout is enough to prevent silent errors, or whether the rest of the precise prompt matters too
 - Whether the quick settings do better when the model can run its own code before answering
 - Other models: Qwen4 35B-A3B and Muse Glimmer 1.5 30B
 - A cloud model on the same coding tasks, if the cost is agreed
 - Accuracy against manual cell counts
-- How many requests vLLM can handle before it slows down, and whether long replies change that
+- Whether long replies slow vLLM down more when there are many at once
 
 ## Running it
 
