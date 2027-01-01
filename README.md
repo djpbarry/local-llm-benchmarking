@@ -119,7 +119,7 @@ These are cell counts for two of the 10 images, from one saved reply per model. 
 - Whether vLLM handles many requests at once better than llama.cpp
 - Other models: Qwen4 35B-A3B and Muse Glimmer 1.5 30B
 - Accuracy against manual cell counts
-- Harder coding tasks
+- Results for three harder coding tasks, which have been written but not yet given to a model
 
 ## Running it
 

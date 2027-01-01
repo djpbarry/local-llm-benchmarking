@@ -119,6 +119,23 @@ top_k = 64
 min_p = 0.0
 
 [[models]]
+id = "muse-glimmer-1.5-q4-low"
+base_url = "http://127.0.0.1:8000/v1"
+model = "muse-glimmer-1.5-30b-q4"
+quantisation = "GGUF UD-Q4_K_XL (unsloth), 15.7GB"
+reasoning = "low"
+timeout = 3600
+concurrency = 4
+seeded = true
+[models.params]
+max_tokens = 49152
+temperature = 1.0
+top_p = 0.95
+top_k = 64
+min_p = 0.0
+chat_template_kwargs = { reasoning_effort = "low" }
+
+[[models]]
 id = "qwen4-35b-a3b-iq4-xhigh"
 base_url = "http://127.0.0.1:8000/v1"
 model = "qwen4-35b-a3b-iq4"
@@ -134,6 +151,23 @@ top_p = 0.95
 top_k = 20
 min_p = 0.0
 chat_template_kwargs = { reasoning_effort = "xhigh" }    # its own default is high
+
+[[models]]
+id = "qwen4-35b-a3b-iq4-low"
+base_url = "http://127.0.0.1:8000/v1"
+model = "qwen4-35b-a3b-iq4"
+quantisation = "GGUF UD-IQ4_XS (unsloth), 20.5GB plus 11.5GB n-gram table"
+reasoning = "low"
+timeout = 3600
+concurrency = 4
+seeded = true
+[models.params]
+max_tokens = 49152
+temperature = 1.0
+top_p = 0.95
+top_k = 20
+min_p = 0.0
+chat_template_kwargs = { reasoning_effort = "low" }
 
 [[scenarios]]
 name = "specific"      # the original prompt, unchanged
@@ -165,3 +199,15 @@ task = "tasks/csv_header"
 [[scenarios]]
 name = "markdown_list"   # fix: list items run together in a report
 task = "tasks/markdown_list"
+
+[[scenarios]]
+name = "delaunay"        # fix: linking cells crashes for few cells or cells in a line
+task = "tasks/delaunay"
+
+[[scenarios]]
+name = "scaling_fit"     # write: fit time against image size from messy results
+task = "tasks/scaling_fit"
+
+[[scenarios]]
+name = "grow_cells"      # write: grow nuclei into cells and measure them
+task = "tasks/grow_cells"

@@ -14,6 +14,8 @@ from evaluate_tasks import outcome, summarise
 from generate import SUFFIXES, extract_code, load_config, load_prompt
 from runner import HERE, prepare_task
 
+# Bugs that stop the code with an error. The others give wrong answers without one
+CRASHES = {"delaunay"}
 TASKS = [s for s in load_config()["scenarios"] if "task" in s]
 
 
@@ -43,7 +45,8 @@ class Tasks(unittest.TestCase):
                 output = run_checks(path, path.parent)
                 self.assertIsNone(output["error"])
                 statuses = {c["status"] for c in output["checks"].values()}
-                self.assertEqual(statuses, {"pass", "wrong"})  # wrong, but without an error
+                fault = "error" if path.parent.name in CRASHES else "wrong"
+                self.assertEqual(statuses, {"pass", fault})
 
     def test_prompts(self):
         for task in TASKS:

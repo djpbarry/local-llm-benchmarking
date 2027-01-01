@@ -26,7 +26,7 @@ All replies and retries so far are in git, and no cluster output is outstanding.
 **In progress:**
 
 - **Compressed Qwen files and two other models:** the 11GB Qwen file has been fully tested at low, `medium` and `xhigh` effort. The other files have not been run. See "Qwen3.8 27B, 3.2-bit".
-- **Ten new tasks from the user's repos:** the task framework and four tasks (1, 2, 7 and 9) are built, and their tests pass on the cluster.
+- **Ten new tasks from the user's repos:** the task framework and seven tasks are built. Tasks 1, 2, 7 and 9 have been tested on the cluster. Tasks 3, 5 and 8, which are harder, were added on 1 January 2027. Their tests pass on the Windows PC but have not been run on the cluster, and no model has been given them.
 - **Speed test:** run for the 11GB Qwen with llama.cpp, but not yet for vLLM. See "Speed test".
 
 **Working on the cluster:**
@@ -45,8 +45,8 @@ The three `pixi.lock` files used on the cluster are in git, so later runs use th
 **Next steps:**
 
 1. Run the speed test on vLLM with the full-precision Qwen (`serve`, then `speed --model qwen3.8-27b-bf16-low`), to see whether it copes better with many requests than llama.cpp. Also try speculative decoding.
-2. Run Qwen4 35B-A3B (`serve-qwen4`), which should be much faster. Muse Glimmer comes after it.
-3. Build the other six tasks, and make them harder than the first four.
+2. Have the user check the prompts and checks for `delaunay`, `scaling_fit` and `grow_cells`. They are fixed once replies exist. Then collect replies from the 11GB Qwen at low effort, and run `tasks`.
+3. Run Qwen4 35B-A3B (`serve-qwen4`) at low effort, which should be much faster. Muse Glimmer comes after it. Build tasks 4, 6 and 10 if they are still needed.
 4. Get the user's manual counts, then add accuracy scoring. Start with image 16, and count without looking at the contact sheet, which shows the models' counts. The user has seen the sheet, at least for image 10.
 5. Have the user judge the other overlays in the contact sheet, especially image 16.
 6. Ask whether to build the function lookup tool. See "Proposed next experiments".
@@ -117,8 +117,8 @@ Then, in another terminal on the same node, from `eval/`, use the matching ID:
 |---|---|---|
 | `serve-qwen-11gb`, or `serve-qwen-11gb-16` for 16 requests at once | `qwen3.8-27b-3.2bit-xhigh`, `-medium` or `-low` | 11GB |
 | `serve-qwen-13gb` | `qwen3.8-27b-3.8bit-xhigh` | 13GB |
-| `serve-muse` | `muse-glimmer-1.5-q4-xhigh` | 16GB |
-| `serve-qwen4` | `qwen4-35b-a3b-iq4-xhigh` | 32GB |
+| `serve-muse` | `muse-glimmer-1.5-q4-xhigh` or `-low` | 16GB |
+| `serve-qwen4` | `qwen4-35b-a3b-iq4-xhigh` or `-low` | 32GB |
 
 - **Wrong model:** llama.cpp answers whatever model name it is sent. `generate` and `retry` therefore check `/v1/models` on local servers, and skip a model that is not running. Keep `--alias` the same as `model` in `config.toml`.
 - **Sampling:** llama.cpp uses `min_p` 0.05 by default and vLLM uses none, so `config.toml` sets it to 0.
@@ -243,7 +243,7 @@ Images go in `eval/data/` and outputs in `eval/results/`. Git ignores both.
 pixi run --no-install --manifest-path ../testing/pixi.toml python -m unittest test_counts test_generate test_report test_retry test_tasks
 ```
 
-All 30 of these pass. `test_tasks` is slow on this PC because the user's own `compress_indices` takes about 25 seconds in the `check_thousands` check: starting subshells is slow on Windows. It timed out once beside other work, so on 1 January 2027 the user agreed to raise that check's limit from 30 to 60 seconds. What counts as correct did not change. `test_runner` needs `bwrap`, so run it on the cluster. The new sandbox code for tasks (`run_task`, and the shared `run_sandboxed`) now works on the cluster: `tasks` ran all 20 replies.
+29 of these 30 pass every time. `test_levels`, which tests `speed_test.py` with a stand-in server, sometimes times out on this PC (about half of the runs on 1 January 2027). The cause is not known. Giving the stand-in's replies a `Content-Length` did not stop it. `test_tasks` is slow on this PC because the user's own `compress_indices` takes about 25 seconds in the `check_thousands` check: starting subshells is slow on Windows. It timed out once beside other work, so on 1 January 2027 the user agreed to raise that check's limit from 30 to 60 seconds. What counts as correct did not change. `test_runner` needs `bwrap`, so run it on the cluster. The new sandbox code for tasks (`run_task`, and the shared `run_sandboxed`) now works on the cluster: `tasks` ran all 20 replies.
 
 ### Speed test
 
@@ -277,14 +277,17 @@ pixi run speed --model qwen3.8-27b-3.2bit-low
 
 ### Coding tasks
 
-To add one, make a folder in `eval/tasks/` and add it to `config.toml` as a scenario with `task = "tasks/<name>"`, plus `language = "bash"` if needed. `test_tasks.py` then checks that the reference passes every check. For a bug fix, it also checks that `broken.py` fails with a wrong answer.
+To add one, make a folder in `eval/tasks/` and add it to `config.toml` as a scenario with `task = "tasks/<name>"`, plus `language = "bash"` if needed. `test_tasks.py` then checks that the reference passes every check. For a bug fix, it also checks that `broken.py` fails with a wrong answer, or with an error if the task is listed in `CRASHES`.
 
 - **`check.py`** has functions named `check_*`. Each gets the imported solution, or its path for Bash. A failed `assert` counts as a wrong answer, and any other exception as an error.
 - **Results are kept separate:** `solved` (passed everything), `silent` (wrong with no error), `error`, `timeout` and `no code`.
 - **`{code}` in a prompt** becomes `broken.py` without its first line, which records the source.
 - **`retry` skips tasks.** What a model may be told about hidden checks has not been decided.
 - **Default runs include tasks:** `generate` asks for all scenarios unless given `--scenarios`.
-- **Test the checks too:** 11 plausible mistakes were made in the reference solutions, and all were caught. Do the same for new tasks.
+- **Test the checks too:** 11 plausible mistakes were made in the first four reference solutions, and 35 in the next three. All were caught. Four correct solutions written differently were also accepted. Do the same for new tasks.
+- **`scaling_fit`** is a simpler version of the user's script. Its reference gave the same results as the original on 200 random files.
+- **`grow_cells`** works on label images, not polygons, and gives each pixel to its nearest nucleus. CellSurvey uses a watershed, which covered the same pixels but gave about 1% of them to a different cell. The table of areas, edges and neighbours is not in CellSurvey. It was added because growing alone is one scikit-image call.
+- **Avoid rounding traps in checks:** a distance limit must not fall exactly on a pixel distance that is not a whole number.
 
 Decisions to keep:
 
@@ -321,7 +324,7 @@ Suggested 30 December 2026. **Only `medium` effort has been agreed.**
 
 ### Agreed tasks from the user's repos
 
-From reading seven public repos the user listed, 31 December 2026: `gpu-benchmark`, `cpu-profiling` and `IAClassLibrary` (github.com/djpbarry), and `CellSurvey`, `IDR-Training-Data`, `Data-Prospector` and `flag-qc` (github.com/FrancisCrickInstitute). **The user agreed the list the same day. Tasks 1, 2, 7 and 9 are built, as `sacct`, `array_ranges`, `csv_header` and `markdown_list`.** Their LLM use is mostly small Python tools around image analysis and Slurm, bug fixes, tests, and documentation, plus Java in `IAClassLibrary`. Each task below can be checked automatically with tests the model does not see. For bug fixes, give the model the code from before the fix.
+From reading seven public repos the user listed, 31 December 2026: `gpu-benchmark`, `cpu-profiling` and `IAClassLibrary` (github.com/djpbarry), and `CellSurvey`, `IDR-Training-Data`, `Data-Prospector` and `flag-qc` (github.com/FrancisCrickInstitute). **The user agreed the list the same day. Tasks 1, 2, 3, 5, 7, 8 and 9 are built, as `sacct`, `array_ranges`, `scaling_fit`, `grow_cells`, `csv_header`, `delaunay` and `markdown_list`.** Their LLM use is mostly small Python tools around image analysis and Slurm, bug fixes, tests, and documentation, plus Java in `IAClassLibrary`. Each task below can be checked automatically with tests the model does not see. For bug fixes, give the model the code from before the fix.
 
 | # | Task | Source | Type |
 |---|---|---|---|
@@ -347,7 +350,7 @@ From reading seven public repos the user listed, 31 December 2026: `gpu-benchmar
 - Accuracy scoring against manual counts
 - Checks that replies follow the instructions, apart from the filename, and a summary of consistency across repeats
 - Anthropic support in `generate.py`. Mistral and DeepSeek use OpenAI-compatible APIs but are not configured or tested
-- Tasks 3, 4, 5, 6, 8 and 10 of the agreed list, and retries for tasks
+- Tasks 4, 6 and 10 of the agreed list, and retries for tasks
 - Slurm batch scripts
 - The final report
 
