@@ -49,6 +49,8 @@ The quick settings went wrong when the prompt left something out. Two of the thr
 | Medium | 4 of 10 | 5 of 10 | 5 of 5 |
 | Highest | 7 of 10 | 0 of 10 | 5 of 5 |
 
+![Bar charts of cell counting results after one retry, and the typical wait, for each version and effort level](plots/quality.png)
+
 - **With a precise prompt, the quick settings did as well as the slowest one**, in about a tenth of the time. That prompt also describes what the nuclei look like.
 - **With a vague prompt, they often guessed wrong and gave no error.** All 13 wrong scripts took a slice of the wrong part of the image. At the highest effort, scripts usually checked the layout first.
 - **Compression may matter more at low effort.** At the highest effort, the 11GB version was not clearly worse than full precision. At low effort it had 8 silent errors against 2, but the samples are small and the two versions ran on different server software.
@@ -81,6 +83,8 @@ A shared GPU can work on many requests at the same time. This is the 11GB versio
 | 4 | 33 | 133 | 51 s | 8 min |
 | 8 | 21 | 169 | 81 s | 12 min |
 | 16 | 16 | 252 | 108 s | 16 min |
+
+![Line charts of tokens per second for each request and in total, with 1 to 16 requests at once](plots/speed.png)
 
 - **Running 16 at once gets through nearly five times as much work** as running them one after another.
 - **Each reply takes about three times as long**, which is easy to live with at low effort but not at the highest.
@@ -150,6 +154,7 @@ Replies that are already saved in `eval/responses/` are not requested again. Mod
 | `pixi.toml` | vLLM server for full-precision models |
 | `llama/` | llama.cpp server for compressed models |
 | `eval/` | Prompts, tasks, saved replies, and the code that runs and checks them |
+| `plots/` | The plots above, and the script that draws them |
 | `testing/` | Environment for running some of the tests on Windows |
 | `CLAUDE.md` | Detailed notes, full results and plans |
 | `WORKING_AGREEMENT.md` | What the AI coding assistant may do in this repo |

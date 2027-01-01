@@ -50,10 +50,9 @@ The three `pixi.lock` files used on the cluster are in git, so later runs use th
 4. Get the user's manual counts, then add accuracy scoring. Start with image 16, and count without looking at the contact sheet, which shows the models' counts. The user has seen the sheet, at least for image 10.
 5. Have the user judge the other overlays in the contact sheet, especially image 16.
 6. Ask whether to build the function lookup tool. See "Proposed next experiments".
-7. Add plots to `README.md`, if they make the results clearer. The results needed for both are now in for the 11GB Qwen. Likely candidates are quality against waiting time for each model and effort, and speed per request and in total against the number of requests at once.
-8. See "Not built yet" for the rest.
+7. See "Not built yet" for the rest.
 
-`README.md` (added 1 January 2027) explains the project to colleagues and summarises the key findings in tables. Update it whenever results here change. The repo is public, including this file, and its licence is GPL v3.
+`README.md` (added 1 January 2027) explains the project to colleagues and summarises the key findings in tables. Update it whenever results here change. Its two plots are drawn by `plots/make_plots.py` from numbers typed at the top of that file, because the raw results are not in git. To redraw them on the Windows PC, run `pixi run --no-install --manifest-path testing/pixi.toml python plots/make_plots.py` from the project directory. The repo is public, including this file, and its licence is GPL v3.
 
 The user runs all cluster commands and pastes back the output. They sync code with git: commit and push from the Windows PC, then pull on the cluster.
 
