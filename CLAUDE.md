@@ -19,29 +19,35 @@ Two parts to build:
 
 ## Current state
 
-Last updated 31 December 2026.
+Last updated 1 January 2027.
+
+**Paused by the user on 1 January 2027 while work runs on the cluster.** They did not say which commands are running. When they return, ask for the output of any of these that have finished:
+
+- `retry`, `evaluate` and `tasks` for the 11GB Qwen at low and `medium` effort. All 70 first replies are in git, but no retries were when this was written, and **none of the code had been reported as run**.
+- `test` (now 41 tests) and the speed test.
 
 **In progress:**
 
-- **Compressed Qwen files and two other models:** the 11GB Qwen file has been tested at `xhigh` (35 replies and 5 retries). The others have not been run. See "Qwen3.8 27B, 3.2-bit".
+- **Compressed Qwen files and two other models:** the 11GB Qwen file has been fully tested at `xhigh`. At low and `medium` effort, only the waiting times are known. The other files have not been run. See "Qwen3.8 27B, 3.2-bit".
 - **Ten new tasks from the user's repos:** the task framework and four tasks (1, 2, 7 and 9) are built, and their tests pass on the cluster.
+- **Speed test:** built, but not yet reported as run on the cluster. See "Speed test".
 
 **Working on the cluster:**
 
 - vLLM serves Qwen3.8 27B at full precision on the A100.
-- All 38 evaluation tests passed on 31 December, and `baseline` matches all 80 channels-last counts.
+- All 38 evaluation tests passed on 31 December, before three were added for the speed test, and `baseline` matches all 80 channels-last counts.
 - `generate`, `retry` and `evaluate` work. The 38 full-precision Qwen replies in git (15 at low effort, 15 at `xhigh` and 8 retries) have been evaluated.
 - `sheet` works. The user has opened the contact sheet and looked at image 10.
 
-**Main finding so far:** `xhigh` effort plus one retry gives 14 of 15 working scripts with plausible counts, for about 8 times the tokens of low effort. Low effort stays at 10 of 15 plausible, plus 2 that silently use the wrong channel. This is one model on one task, and accuracy has not been measured. The 11GB compressed file gave 12 of 15 with the same settings, and solved all 20 replies to the four new coding tasks. See "Local model results".
+**Main finding so far:** `xhigh` effort plus one retry gives 14 of 15 working scripts with plausible counts, for about 8 times the tokens of low effort. Low effort stays at 10 of 15 plausible, plus 2 that silently use the wrong channel. This is one model on one task, and accuracy has not been measured. The 11GB compressed file gave 12 of 15 with the same settings, and solved all 20 replies to the four new coding tasks. With that file, low and `medium` effort are about 3-10 times quicker than `xhigh`, but their quality is not known yet. See "Local model results".
 
-The three `pixi.lock` files used on the cluster are in git, so later runs use the same package versions. The root and `eval/` ones were made on the cluster, and the `llama/` one on the Windows PC.
+The three `pixi.lock` files used on the cluster are in git, so later runs use the same package versions. The root and `eval/` ones were made on the cluster, and the `llama/` one on the Windows PC. Pixi on the cluster has since renamed a platform label in the `llama/` one, with the same packages.
 
 **Next steps:**
 
-1. With `serve-qwen-11gb`, collect replies at low and `medium` effort (`qwen3.8-27b-3.2bit-low` and `-medium`).
-2. Run Qwen4 35B-A3B (`serve-qwen4`), which should be much faster. Muse Glimmer comes after it.
-3. Run the speed test with 1 to 16 requests at once (see "Speed test"). Built, but not yet run on the cluster. Also try speculative decoding.
+1. Record the `retry`, `evaluate` and `tasks` results for low and `medium` effort, and compare all three efforts on quality and waiting time.
+2. Run the speed test with 1 to 16 requests at once (see "Speed test"). `retry` needs a server too, so finish it before changing servers. Also try speculative decoding.
+3. Run Qwen4 35B-A3B (`serve-qwen4`), which should be much faster. Muse Glimmer comes after it.
 4. Build the other six tasks, and make them harder than the first four.
 5. Get the user's manual counts, then add accuracy scoring. Start with image 16, and count without looking at the contact sheet, which shows the models' counts. The user has seen the sheet, at least for image 10.
 6. Have the user judge the other overlays in the contact sheet, especially image 16.
@@ -295,7 +301,7 @@ Investigated 30 December 2026, **not done**. `serve` and `eval` could be two env
 Suggested 30 December 2026. **Only `medium` effort has been agreed.**
 
 - **Function lookup tool:** let the model ask for the real signature and documentation of a function in the installed libraries, or be told that it does not exist. No internet is needed. 7 of the 8 first-try crashes were wrong function names or misused `label()` calls. The server already has tool calls turned on, but they have not been tested. Run lookups in the sandbox or the `eval` environment, never in vLLM's. Report the results separately, because the cloud baselines had no tools.
-- **`medium` effort:** agreed and configured for the 11GB file on 31 December, but not yet run. It might give most of the reliability of `xhigh` for fewer tokens.
+- **`medium` effort:** agreed, and replies collected for the 11GB file on 31 December. It takes only slightly longer than low. Whether it is more reliable is not known yet.
 - **Up to three retries:** `retry.py` allows one. Two of the four scripts that still fail have a second error that the first one hid.
 
 ### Agreed tasks from the user's repos
@@ -481,6 +487,22 @@ The causes of the crashes are confirmed by the error messages. The rest come fro
 - **Tokens, cell counting:** median 15,217 per first reply, and mean 21,332 with retries, against 14,761 and 16,558 at full precision.
 - **Waiting time:** median 474 seconds for cell counting. By task, the medians were 370 (`array_ranges`), 716 (`markdown_list`), 785 (`sacct`) and 935 (`csv_header`). The longest took 1,297 seconds.
 - **Speed:** 27-33 tokens per second per request with 4 at once. So the A100 with llama.cpp is no quicker for one reply than the published 33 for an RTX 5060 Ti. The wait comes from the number of reasoning tokens. The cluster's advantage is running requests in parallel.
+
+### Qwen3.8 27B, 3.2-bit (11GB file), low and medium reasoning effort
+
+Collected 31 December 2026, with the same server, prompts and seeds as `xhigh`. **Waiting times only:** the quality results are still to come. Medians per first reply, with 4 requests at once:
+
+| Task | Low | `medium` | `xhigh` |
+|---|---|---|---|
+| Cell counting (15 replies) | 48 s, 1,621 tokens | 55 s, 1,865 | 474 s, 15,217 |
+| `array_ranges` (5) | 53 s, 1,772 | 60 s, 2,006 | 370 s, 11,940 |
+| `sacct` (5) | 125 s, 4,213 | 155 s, 5,210 | 785 s, 25,080 |
+| `markdown_list` (5) | 164 s, 5,433 | 203 s, 6,615 | 716 s, 16,987 |
+| `csv_header` (5) | 296 s, 9,876 | 302 s, 10,129 | 935 s, 29,321 |
+
+- **Low and `medium` are about 3-10 times quicker than `xhigh`**, and close to each other.
+- **No reply was cut off by the token limit.**
+- **One reply has no code:** `csv_header` 05 at `medium`. It never found the bug, reasoned in circles for 37,323 tokens (960 seconds), and stopped mid-sentence with an empty reply. Count it as a failure and do not request it again. It shows that a long wait can end with nothing.
 
 ## What to build
 
