@@ -26,8 +26,8 @@ All replies and retries so far are in git, and no cluster output is outstanding.
 **In progress:**
 
 - **Compressed Qwen files and two other models:** the 11GB Qwen file has been fully tested at low, `medium` and `xhigh` effort. The other files have not been run. See "Qwen3.8 27B, 3.2-bit".
-- **Ten new tasks from the user's repos:** the task framework and seven tasks are built. Tasks 1, 2, 7 and 9 have been tested on the cluster. Tasks 3, 5 and 8, which are harder, were added on 1 January 2027. Their tests pass on the Windows PC but have not been run on the cluster, and no model has been given them.
-- **Speed test:** run for the 11GB Qwen with llama.cpp, but not yet for vLLM. See "Speed test".
+- **Ten new tasks from the user's repos:** the task framework and seven tasks are built. Tasks 1, 2, 7 and 9 have been tested on the cluster. Tasks 3, 5 and 8, which are harder, were added on 1 January 2027. Their tests pass on the Windows PC but have not been run on the cluster, and no model has been given them. The user approved the prompts the same day, so they are now fixed.
+- **Speed test:** done for the 11GB Qwen with llama.cpp and the full-precision Qwen with vLLM. See "Speed test".
 
 **Working on the cluster:**
 
@@ -40,12 +40,14 @@ All replies and retries so far are in git, and no cluster output is outstanding.
 
 **Second finding, 1 January 2027: the quick settings look usable only if the prompt is precise.** With the 11GB file, low and `medium` effort are about 3-10 times quicker than `xhigh`. When the prompt gave the array layout, both had 5 of 5 plausible after a retry. When it did not, 13 of 20 scripts silently used the wrong part of the image, against 0 of 10 at `xhigh`. Low effort also solved all 20 coding tasks. This fits the intended workflow, where a stronger model writes the specification. See "Local model results".
 
+**Third finding, 1 January 2027: for several requests at once, full precision on vLLM beats the 11GB file on llama.cpp.** With 16 at once it gets through 1.6 times as much work, and each reply takes only 15% longer than a request on its own. See "Speed test".
+
 The three `pixi.lock` files used on the cluster are in git, so later runs use the same package versions. The root and `eval/` ones were made on the cluster, and the `llama/` one on the Windows PC. Pixi on the cluster has since renamed a platform label in the `llama/` one, with the same packages.
 
 **Next steps:**
 
-1. Run the speed test on vLLM with the full-precision Qwen (`serve`, then `speed --model qwen3.8-27b-bf16-low`), to see whether it copes better with many requests than llama.cpp. Also try speculative decoding.
-2. Have the user check the prompts and checks for `delaunay`, `scaling_fit` and `grow_cells`. They are fixed once replies exist. Then collect replies from the 11GB Qwen at low effort, and run `tasks`.
+1. While vLLM is running, give the full-precision Qwen all seven coding tasks at low effort (`qwen3.8-27b-bf16-low`), as it has not been given any. Optionally find where vLLM slows down, with `speed --at-once 32 64`.
+2. Collect replies to `delaunay`, `scaling_fit` and `grow_cells` from the 11GB Qwen at low effort, and run `tasks`. Speculative decoding has not been tried.
 3. Run Qwen4 35B-A3B (`serve-qwen4`) at low effort, which should be much faster. Muse Glimmer comes after it. Build tasks 4, 6 and 10 if they are still needed.
 4. Get the user's manual counts, then add accuracy scoring. Start with image 16, and count without looking at the contact sheet, which shows the models' counts. The user has seen the sheet, at least for image 10.
 5. Have the user judge the other overlays in the contact sheet, especially image 16.
@@ -260,7 +262,22 @@ pixi run --no-install --manifest-path ../testing/pixi.toml python -m unittest te
 - **16 at once gets through 4.7 times as much work as one at a time**, but each reply takes 3.4 times as long.
 - **Estimated wait for a typical low-effort cell counting reply** (1,700 tokens): 32 s alone, 51 s with 4 at once and 108 s with 16. The 4-at-once figure is close to the 48 s median measured.
 - **One request alone is about as fast as the published figures for an RTX 4080 or 3090** (52 and 49), and faster than an RTX 5060 Ti (33).
-- **vLLM may scale better:** at full precision it gave about 28 tokens per second per request for both 1 and 4 at once. More than 4 has not been tested.
+
+**Full-precision Qwen with vLLM on the A100, 1 January 2027**, one run, 1,000 tokens per request:
+
+| Requests at once | Tokens/s each | Tokens/s in total | Best-case wait for 15,000 tokens |
+|---|---|---|---|
+| 1 | 28.7 | 28.7 | 8.7 min |
+| 2 | 28.8 | 57.5 | 8.7 min |
+| 4 | 28.1 | 112.2 | 8.9 min |
+| 8 | 26.8 | 214.3 | 9.3 min |
+| 16 | 24.9 | 397.9 | 10.0 min |
+
+- **Hardly any slowdown:** 16 at once gets through 13.9 times as much work as one at a time, and each reply takes 1.15 times as long. Its limit has not been reached.
+- **Against the 11GB file on llama.cpp:** slower for 1-4 requests at once, and faster for 8 or more (1.6 times as much work in total at 16).
+- **Estimated wait for a 1,700-token reply:** 59 s alone and 68 s with 16 at once.
+- **Model and server both differ**, so this does not show how much comes from each.
+- **Long replies:** vLLM had room for 318,743 tokens of context, so 16 requests can average about 19,900 tokens each, including the prompt. Some `xhigh` replies are longer, so 16 at once might have to wait for space. This has not been tested.
 
 To run it, start `pixi run serve-qwen-11gb-16` from `llama/`, which takes 16 requests at once with up to 49,152 tokens each. It loads and runs on the A100. We estimate about 58GiB of memory, which has not been measured. Then from `eval/`:
 
@@ -269,7 +286,7 @@ pixi run speed --model qwen3.8-27b-3.2bit-low
 ```
 
 - **Any ID for the running model will do.** Effort makes no difference, because every request generates the same number of tokens (1,000 by default).
-- **It relies on `ignore_eos`** to stop replies ending early. This works with llama.cpp: no row was flagged for short replies. It has not been tried with vLLM.
+- **It relies on `ignore_eos`** to stop replies ending early. This works with llama.cpp: no row was flagged for short replies. It also works with vLLM.
 - **Queuing:** rows with more requests than the server has slots are marked. This only works for llama.cpp.
 - **The estimated wait is a best case**, because generation slows down as a reply gets longer. It assumes a 15,000-token reply unless given `--reply`.
 - **Cloud models are refused**, because requests cost money.

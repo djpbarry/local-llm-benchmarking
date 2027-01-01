@@ -74,7 +74,19 @@ Results are for the 11GB version, with five replies per task and no retries. Eac
 
 ### Several requests at once
 
-A shared GPU can work on many requests at the same time. This is the 11GB version with llama.cpp on the A100, measured once. Waits are estimates for a typical low-effort cell counting reply (1,700 tokens) and a typical reply at the highest effort (15,000 tokens). Long replies may take longer than this.
+A shared GPU can work on many requests at the same time. We measured two versions on the A100, once each. Waits are estimates for a typical low-effort cell counting reply (1,700 tokens) and a typical reply at the highest effort (15,000 tokens). Long replies may take longer than this.
+
+**Full precision, using vLLM:**
+
+| Requests at once | Tokens per second, each | Tokens per second, total | Wait: low effort | Wait: highest effort |
+|---|---|---|---|---|
+| 1 | 29 | 29 | 59 s | 9 min |
+| 2 | 29 | 58 | 59 s | 9 min |
+| 4 | 28 | 112 | 60 s | 9 min |
+| 8 | 27 | 214 | 63 s | 9 min |
+| 16 | 25 | 398 | 68 s | 10 min |
+
+**Compressed (11GB), using llama.cpp:**
 
 | Requests at once | Tokens per second, each | Tokens per second, total | Wait: low effort | Wait: highest effort |
 |---|---|---|---|---|
@@ -86,8 +98,9 @@ A shared GPU can work on many requests at the same time. This is the 11GB versio
 
 ![Line charts of tokens per second for each request and in total, with 1 to 16 requests at once](plots/speed.png)
 
-- **Running 16 at once gets through nearly five times as much work** as running them one after another.
-- **Each reply takes about three times as long**, which is easy to live with at low effort but not at the highest.
+- **For a shared GPU, full precision with vLLM is the better choice.** With 16 requests at once, it gets through 14 times as much work as one at a time, and each reply takes only 15% longer.
+- **The compressed version is quicker for one to four requests**, but slows down much more. With 16 at once, each reply takes about three times as long.
+- **We cannot say how much of this is due to the server software**, because the two versions also differ in precision.
 - **For one request at a time, the A100 is no faster than a good home card.** [Published speeds](https://byteshape.com/blogs/Qwen3.8-27B/) for the same file are 33 tokens per second on an RTX 5060 Ti 16GB, 49 on an RTX 3090 and 68 on an RTX 4090.
 
 ### Cloud models, for comparison
@@ -116,7 +129,7 @@ These are cell counts for two of the 10 images, from one saved reply per model. 
 
 ## Still to come
 
-- Whether vLLM handles many requests at once better than llama.cpp
+- How many requests vLLM can handle before it slows down, and whether long replies change that
 - Other models: Qwen4 35B-A3B and Muse Glimmer 1.5 30B
 - Accuracy against manual cell counts
 - Results for three harder coding tasks, which have been written but not yet given to a model
