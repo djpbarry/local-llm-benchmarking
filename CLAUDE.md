@@ -21,11 +21,11 @@ Two parts to build:
 
 Last updated 2 January 2027.
 
-All replies and retries so far are in git, and no cluster output is outstanding.
+All replies and retries so far are in git. The next 105 replies, for letting the model run its own code, have not been collected yet.
 
 **In progress:**
 
-- **Compressed Qwen files and two other models:** the 11GB Qwen file has been fully tested at low, `medium` and `xhigh` effort. The other files have not been run. See "Qwen3.8 27B, 3.2-bit".
+- **Compressed Qwen files and two other models:** the 11GB Qwen file has been tested at low, `medium` and `xhigh` effort, except that the three harder coding tasks have only been run at low effort, and the layout prompt has not been run at `xhigh`. The other files have not been run. See "Qwen3.8 27B, 3.2-bit".
 - **Ten new tasks from the user's repos:** the task framework and seven tasks are built. Tasks 3, 5 and 8, which are harder, were added on 1 January 2027. All seven pass their tests on the cluster, and both the full-precision and 11GB Qwen have been given them at low effort. The user approved the prompts the same day, so they are now fixed.
 - **Speed test:** done for the 11GB Qwen with llama.cpp and the full-precision Qwen with vLLM. See "Speed test".
 
@@ -235,8 +235,8 @@ In `eval/`, with its own pixi environment. Run these from `eval/`:
 | `pixi run baseline` | Runs the 8 saved cloud responses and compares the counts with "Baseline results" |
 | `pixi run generate` | Requests replies from the models in `config.toml`. Options: `--models`, `--scenarios`, `--repeats` (default 5), `--force`, and `--tools` to let the model run its own code first |
 | `pixi run retry` | Runs each reply on image 10, and sends any error back to the model for one more try. Needs the model server. Options: `--models`, `--scenarios`, `--force` |
-| `pixi run evaluate` | Runs every saved cell counting reply on all 10 images in both channel orders. Shows the counts beside the baselines, whether each table names the right file, the error messages, and how many scripts ran before and after a retry |
-| `pixi run tasks` | Runs every saved reply to a coding task against its hidden checks. Shows how many were solved, silently wrong or failed with an error |
+| `pixi run evaluate` | Runs every saved cell counting reply on all 10 images in both channel orders. Shows the counts beside the baselines, whether each table names the right file, the error messages, how many scripts ran before and after a retry, and the median wait and tokens |
+| `pixi run tasks` | Runs every saved reply to a coding task against its hidden checks. Shows how many were solved, silently wrong or failed with an error, and the median wait and tokens |
 | `pixi run sheet` | Puts the overlays in `results/contact_sheet.html`, for a person to judge. Shows images 10 and 16 unless given `--images 10 13` or `--images all` |
 
 | File | Purpose |
@@ -365,9 +365,9 @@ Investigated 30 December 2026, **not done**. `serve` and `eval` could be two env
 
 ### Proposed next experiments
 
-Suggested 30 December 2026. **Only `medium` effort has been agreed.**
+Suggested 30 December 2026. **Only `medium` effort has been agreed**, and it is done. Letting the model run its own code was agreed separately, see below.
 
-- **Function lookup tool:** let the model ask for the real signature and documentation of a function in the installed libraries, or be told that it does not exist. No internet is needed. 7 of the 8 first-try crashes were wrong function names or misused `label()` calls. The server already has tool calls turned on, but they have not been tested. Run lookups in the sandbox or the `eval` environment, never in vLLM's. Report the results separately, because the cloud baselines had no tools.
+- **Function lookup tool:** let the model ask for the real signature and documentation of a function in the installed libraries, or be told that it does not exist. No internet is needed. 7 of the 8 first-try crashes were wrong function names or misused `label()` calls. Tool calls work on llama.cpp, but have not been tested on vLLM. Wait for the results of letting the model run its own code, which may already fix most of these. Run lookups in the sandbox or the `eval` environment, never in vLLM's. Report the results separately, because the cloud baselines had no tools.
 - **`medium` effort:** agreed, and replies collected for the 11GB file on 31 December. It takes only slightly longer than low, and was not clearly more reliable: slightly better at cell counting, worse on `csv_header`.
 - **Up to three retries:** `retry.py` allows one. Two of the four scripts that still fail have a second error that the first one hid.
 
