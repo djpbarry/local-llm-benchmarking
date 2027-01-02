@@ -163,7 +163,7 @@ Then, in a second terminal on the same machine:
 ```bash
 cd eval
 pixi run test                                         # check the setup
-pixi run generate --models qwen3.8-27b-3.2bit-medium  # ask for replies
+pixi run generate --models qwen3.8-27b-3.2bit-medium  # ask for replies (add --tools to let it run its own code)
 pixi run retry --models qwen3.8-27b-3.2bit-medium     # one more try for crashed scripts
 pixi run evaluate                                     # cell counting results
 pixi run tasks                                        # coding task results

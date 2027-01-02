@@ -5,7 +5,9 @@ import socket
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
+import tool_mode
 from fetch_data import DATA_DIR
 from runner import HERE, run_one, run_task
 
@@ -111,6 +113,47 @@ class Runner(unittest.TestCase):
             self.assertEqual(record["status"], want, record)
             if want == "ok":
                 self.assertEqual({c["status"] for c in record["checks"].values()}, {"pass"}, record)
+
+
+class OwnRuns(unittest.TestCase):
+    """The runs a model can ask for with --tools."""
+
+    PYTHON = {"name": "sacct", "task": "tasks/sacct"}
+    BASH = {"name": "array_ranges", "task": "tasks/array_ranges", "language": "bash"}
+    CELLS = {"name": "specific", "prompt_file": "prompts/specific.md"}
+
+    def test_sandbox_check(self):
+        tool_mode.check_sandbox([self.PYTHON, self.BASH, self.CELLS])
+
+    def test_scripts_cannot_see_the_checks(self):
+        code = (
+            "import os\n"
+            f"assert not os.path.exists({str(HERE)!r} + '/tasks')\n"
+            "print(sorted(os.listdir('/work')), 'FAKE_API_KEY' in os.environ)"
+        )
+        with mock.patch.dict(os.environ, FAKE_API_KEY="secret"):
+            result = tool_mode.run_code(code, self.PYTHON)
+        self.assertEqual(result, ("ok", "['script.py'] False"))
+
+    def test_bash(self):
+        status, text = tool_mode.run_code("echo hi; ls /work; exit 3", self.BASH)
+        self.assertEqual((status, text), ("error", "hi\nscript.sh\nExit code: 3"))
+
+    def test_cells(self):
+        code = f"from IPython.display import Markdown\nprint(img.shape, filename)\nMarkdown({TABLE})"
+        status, text = tool_mode.run_code(code, self.CELLS)
+        self.assertEqual(status, "ok", text)
+        self.assertIn("(501, 667, 4) 003003-10.tif", text)
+        self.assertIn("| x.tif | 7 |", text)
+        status, text = tool_mode.run_code("1 / 0", self.CELLS)
+        self.assertEqual(status, "error")
+        self.assertIn("ZeroDivisionError", text)
+
+    def test_timeouts_keep_the_output(self):
+        with mock.patch.object(tool_mode, "RUN_TIMEOUT", 10):
+            status, text = tool_mode.run_code("print('start')\nwhile True: pass", self.PYTHON)
+        self.assertEqual(status, "timeout")
+        self.assertEqual(text, "start\nStopped after 10 seconds.")
 
 
 if __name__ == "__main__":

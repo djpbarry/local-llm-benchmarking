@@ -32,7 +32,7 @@ All replies and retries so far are in git, and no cluster output is outstanding.
 **Working on the cluster:**
 
 - vLLM serves Qwen3.8 27B at full precision on the A100.
-- All 44 evaluation tests passed on 2 January 2027, and `baseline` matches all 80 channels-last counts.
+- All 44 evaluation tests passed on 2 January 2027, and `baseline` matches all 80 channels-last counts. Twelve more have been added since. Seven pass on the Windows PC, and the other five need the sandbox.
 - Tool calls work with llama.cpp and the 11GB Qwen. They have not been tested with vLLM.
 - `generate`, `retry` and `evaluate` work. The 38 full-precision Qwen replies in git (15 at low effort, 15 at `xhigh` and 8 retries) have been evaluated.
 - `sheet` works. The user has opened the contact sheet and looked at image 10.
@@ -52,7 +52,7 @@ An outside review, `RECOMMENDATIONS.md`, was considered on 1 January 2027, and t
 1. **Layout-only prompt:** done on 2 January 2027. The layout line is enough to prevent silent wrong counts. See "the layout-only prompt" under "Local model results".
 2. **Full-precision Qwen, low effort:** done, and added to `README.md`. See "Qwen3.8 27B, full precision, low effort: coding tasks".
 3. **11GB Qwen:** done. All seven coding tasks and all four cell counting prompts have been run at low effort.
-4. **Let the model run its own code**, as a separate mode. This is the next and most valuable step. Tool calls passed the check on llama.cpp, so it can use them. Agree the design with the user, then build it. See "Letting the model run its own code".
+4. **Let the model run its own code:** built on 2 January 2027, but not yet run on the cluster. Run the tests, then collect the replies. This is the next step. See "Letting the model run its own code".
 5. **Qwen4 35B-A3B** (`serve-qwen4`) at low effort on everything. It should be much faster. Muse Glimmer comes after it. Then add tasks that change several files or a longer script, and build tasks 4, 6 and 10 if they are still needed.
 6. **Cloud comparison:** the coding tasks and cell counting, five replies each, starting with DeepSeek Flash. Check its current name, settings and price first. Nothing loads `.env` yet, so that needs adding. The user has to agree the cost and run it with their own key.
 
@@ -63,7 +63,6 @@ At any time, without a GPU:
 
 **Waiting for the user to decide:**
 
-- The design for letting the model run its own code: the wording it is given, the limits, and which prompts and tasks to run. Claude suggests tool calls, now that they work on llama.cpp.
 - Build the function lookup tool at the same time? Claude and the review both suggest testing it separately.
 - Pay for a cloud comparison?
 - Move the cluster details out of this public file? They would stay in the git history.
@@ -230,11 +229,11 @@ In `eval/`, with its own pixi environment. Run these from `eval/`:
 
 | Command | What it does |
 |---|---|
-| `pixi run test` | Runs the 44 tests |
+| `pixi run test` | Runs the 56 tests |
 | `pixi run python tool_check.py --model <id>` | Checks that a local server handles tool calls. Nothing the model writes is run |
 | `pixi run speed --model <id>` | Measures speed with 1, 2, 4, 8 and 16 requests at once. Options: `--at-once`, `--tokens`, `--reply`. See "Speed test" |
 | `pixi run baseline` | Runs the 8 saved cloud responses and compares the counts with "Baseline results" |
-| `pixi run generate` | Requests replies from the models in `config.toml`. Options: `--models`, `--scenarios`, `--repeats` (default 5), `--force` |
+| `pixi run generate` | Requests replies from the models in `config.toml`. Options: `--models`, `--scenarios`, `--repeats` (default 5), `--force`, and `--tools` to let the model run its own code first |
 | `pixi run retry` | Runs each reply on image 10, and sends any error back to the model for one more try. Needs the model server. Options: `--models`, `--scenarios`, `--force` |
 | `pixi run evaluate` | Runs every saved cell counting reply on all 10 images in both channel orders. Shows the counts beside the baselines, whether each table names the right file, the error messages, and how many scripts ran before and after a retry |
 | `pixi run tasks` | Runs every saved reply to a coding task against its hidden checks. Shows how many were solved, silently wrong or failed with an error |
@@ -249,6 +248,7 @@ In `eval/`, with its own pixi environment. Run these from `eval/`:
 | `runner.py` | Runs each script in a sandbox with a timeout |
 | `harness.py` | Runs inside the sandbox. Behaves like a notebook cell and captures output, tables and figures |
 | `tasks/<name>/` | One coding task: `prompt.md`, hidden checks in `check.py`, a `reference` solution and, for a bug fix, `broken.py` |
+| `tool_mode.py`, `script_harness.py` | Let a model run its own code in the sandbox before it answers (`generate --tools`) |
 | `task_harness.py`, `evaluate_tasks.py` | Run a task's checks inside the sandbox, and report the results |
 | `speed_test.py` | Measures how a local server slows down as more requests arrive at once |
 | `counts.py` | Finds the cell count in Markdown tables, HTML tables or, failing that, loose text |
@@ -272,7 +272,7 @@ Images go in `eval/data/` and outputs in `eval/results/`. Git ignores both.
 pixi run --no-install --manifest-path ../testing/pixi.toml python -m unittest test_counts test_generate test_report test_retry test_tasks
 ```
 
-32 of these 33 pass every time. `test_levels`, which tests `speed_test.py` with a stand-in server, sometimes times out on this PC (about half of the runs on 1 January 2027). The cause is not known. Giving the stand-in's replies a `Content-Length` did not stop it. `test_tasks` is slow on this PC because the user's own `compress_indices` takes about 25 seconds in the `check_thousands` check: starting subshells is slow on Windows. It timed out once beside other work, so on 1 January 2027 the user agreed to raise that check's limit from 30 to 60 seconds. What counts as correct did not change. `test_runner` needs `bwrap`, so run it on the cluster. The new sandbox code for tasks (`run_task`, and the shared `run_sandboxed`) now works on the cluster: `tasks` ran all 20 replies.
+39 of these 40 pass every time. `test_levels`, which tests `speed_test.py` with a stand-in server, sometimes times out on this PC (about half of the runs on 1 January 2027). The cause is not known. Giving the stand-in's replies a `Content-Length` did not stop it. `test_tasks` is slow on this PC because the user's own `compress_indices` takes about 25 seconds in the `check_thousands` check: starting subshells is slow on Windows. It timed out once beside other work, so on 1 January 2027 the user agreed to raise that check's limit from 30 to 60 seconds. What counts as correct did not change. `test_runner` needs `bwrap`, so run it on the cluster. The new sandbox code for tasks (`run_task`, and the shared `run_sandboxed`) now works on the cluster: `tasks` ran all 20 replies.
 
 ### Speed test
 
@@ -373,16 +373,27 @@ Suggested 30 December 2026. **Only `medium` effort has been agreed.**
 
 ### Letting the model run its own code
 
-Planned 1 January 2027, from `RECOMMENDATIONS.md`. The user gave the go-ahead the same day. **Only the tool call check is built.** The model runs code in the sandbox, sees the output and revises before its final answer. Three of the four `medium` failures on `csv_header` crash on the example in the prompt, so one run would have exposed them.
+Planned 1 January 2027, from `RECOMMENDATIONS.md`. The user gave the go-ahead the same day. **Built on 2 January 2027** in `tool_mode.py`, after the user agreed the design. It passes its tests on the Windows PC with made-up replies, but has not been run with the sandbox or a real model. The model runs code in the sandbox, sees the output and revises before its final answer. Three of the four `medium` failures on `csv_header` crash on the example in the prompt, so one run would have exposed them.
 
 - **Tool calls work on llama.cpp:** on 2 January 2027, `tool_check.py` passed all 8 tries with the 11GB Qwen at low effort. The tool was called, the code arrived unchanged, the made-up result was used, and the model could see its earlier reasoning. **Run it on vLLM too** before using this mode there (`--model qwen3.8-27b-bf16-low`). If it fails, use a simple loop that runs the code block in each reply.
-- **Never reveal the hidden checks**, their results or how many passed. `run_task` copies `check.py` into the same folder as the solution, so the model's own runs need a separate route that leaves it out.
-- **Give it only what a user would have:** the prompt, its examples and, for cell counting, image 10.
-- **Limits:** about five runs, with a limit on the time for each and on total tokens.
+- **Never reveal the hidden checks**, their results or how many passed. The model's own runs use `script_harness.py`, and the sandbox holds only its script. A test checks this.
+- **What the model is told:** the usual prompt, plus "You can use the `run_code` tool to test your code before you answer. Reply with the complete final code in a single code block." The tool's description gives the limits. For cell counting, it also says that `img` and `filename` are already defined. Both are in `tool_mode.py`, and **are fixed once replies exist**.
+- **What it sees:** printed output, tables and errors, up to 6,000 characters per run. Figures are only counted. For cell counting, the code runs as a notebook cell on image 10.
+- **Limits:** five runs per reply, 60 seconds each, and the same total of generated tokens as a single reply. A model that keeps asking for more runs is stopped, and counts as "no code".
 - **Sandbox rules stay the same:** no network, no API keys, no unsandboxed fallback.
-- **Save every step**, with its code, output, tokens and time.
-- **Report it separately** from single replies, with the same prompts, seeds and repeats: solved, silent, error, no code, total wait and total tokens.
-- **Start with** the 11GB Qwen at low and `medium` effort, including `specific` and `clarified`. The main question is whether it also reduces silent errors. It may not, because a script that counts 3 cells gives no error.
+- **Every step is saved** under `steps` in the reply's `.json`: each message, the code it ran, what it was sent back, tokens and time.
+- **Reported separately:** `-tools` is added to the model ID in file names and reports. `evaluate` and `tasks` now also show the median wait, median tokens and mean number of runs. `retry` skips these replies.
+- **First test, agreed:** the 11GB Qwen at low and `medium` effort, on `specific`, `clarified` and all seven coding tasks, five replies each (90 replies). `medium` also needs 15 ordinary replies to the three harder tasks, to compare with. The main question is whether it also reduces silent errors. It may not, because a script that counts 3 cells gives no error.
+
+With `serve-qwen-11gb` running (not the 16-slot version, whose 49,152 tokens per request may be too few), from `eval/`:
+
+```bash
+pixi run test    # expect 56 to pass
+pixi run generate --tools --models qwen3.8-27b-3.2bit-low qwen3.8-27b-3.2bit-medium --scenarios specific clarified sacct array_ranges csv_header markdown_list delaunay scaling_fit grow_cells
+pixi run generate --models qwen3.8-27b-3.2bit-medium --scenarios delaunay scaling_fit grow_cells
+pixi run evaluate
+pixi run tasks
+```
 
 ### Agreed tasks from the user's repos
 

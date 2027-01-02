@@ -2,7 +2,8 @@
 
 Each reply is saved to responses/<scenario>__<model id>__<repeat>.json, with
 any code it contains in a .py or .sh file of the same name. Existing replies are
-kept unless --force is given.
+kept unless --force is given. With --tools, the model can run its own code before
+it answers (see tool_mode.py), and "-tools" is added to the model id.
 """
 
 import argparse
@@ -170,7 +171,8 @@ def request_all(model, jobs):
             return False
         save_reply(name, record)
         tokens = (record["usage"] or {}).get("completion_tokens")
-        note = "" if record["code"] else ", NO CODE FOUND"
+        note = f", {record['n_runs']} runs" if "n_runs" in record else ""
+        note += "" if record["code"] else ", NO CODE FOUND"
         print(
             f"  {name}: {tokens} tokens, {record['seconds']}s, "
             f"finish: {record['finish_reason']}{note}", flush=True,
@@ -204,9 +206,23 @@ def main():
     parser.add_argument(
         "--force", action="store_true", help="replace existing replies and delete their retries"
     )
+    parser.add_argument(
+        "--tools", action="store_true", help="let the model run its own code before it answers"
+    )
     args = parser.parse_args()
     config = load_config()
     check_names(parser, args, config)
+
+    get_reply, suffix = request_reply, ""
+    if args.tools:
+        import fetch_data
+        import tool_mode
+
+        fetch_data.main()
+        tool_mode.check_sandbox(
+            s for s in config["scenarios"] if not args.scenarios or s["name"] in args.scenarios
+        )
+        get_reply, suffix = tool_mode.request_reply, tool_mode.SUFFIX
 
     RESPONSES_DIR.mkdir(exist_ok=True)
     failures = 0
@@ -218,11 +234,11 @@ def main():
             if args.scenarios and scenario["name"] not in args.scenarios:
                 continue
             for repeat in range(1, args.repeats + 1):
-                name = f"{scenario['name']}__{model['id']}__{repeat:02d}"
+                name = f"{scenario['name']}__{model['id']}{suffix}__{repeat:02d}"
                 if args.force or not (RESPONSES_DIR / f"{name}.json").exists():
                     jobs.append((
                         name,
-                        lambda m=model, s=scenario, r=repeat: request_reply(m, s, r),
+                        lambda m=model, s=scenario, r=repeat: get_reply(m, s, r),
                     ))
         failures += request_all(model, jobs)
     if failures:

@@ -4,6 +4,7 @@ import json
 import os
 from concurrent.futures import ThreadPoolExecutor
 
+from evaluate import print_costs
 from generate import RESPONSES_DIR, SUFFIXES, load_config
 from runner import HERE, run_task
 
@@ -63,9 +64,10 @@ def main():
     (results / "runs.jsonl").write_text("".join(json.dumps(r) + "\n" for r in records))
 
     print("\n'solved' passed every hidden check. 'silent' gave wrong answers with no error.\n")
-    print(f"{'model':<28}{'task':<16}{'replies':>8}{'solved':>8}{'silent':>8}{'error':>7}{'timeout':>9}{'no code':>9}")
+    print(f"{'model':<34}{'task':<16}{'replies':>8}{'solved':>8}{'silent':>8}{'error':>7}{'timeout':>9}{'no code':>9}")
     for model, task, n, solved, silent, error, timeout, none in summarise(replies, records):
-        print(f"{model:<28}{task:<16}{n:>8}{solved:>8}{silent:>8}{error:>7}{timeout:>9}{none:>9}")
+        print(f"{model:<34}{task:<16}{n:>8}{solved:>8}{silent:>8}{error:>7}{timeout:>9}{none:>9}")
+    print_costs(replies)
 
     print("\nProblems")
     for r in records:

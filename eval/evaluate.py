@@ -5,7 +5,7 @@ Replies to other tasks are handled by evaluate_tasks.py.
 
 import json
 import re
-from statistics import mean
+from statistics import mean, median
 
 from fetch_data import BLOBS, DATA_DIR
 from generate import RESPONSES_DIR, RETRY_SUFFIX, load_config
@@ -78,6 +78,25 @@ def retry_summary(replies, records):
     ]
 
 
+def print_costs(replies):
+    """Waiting time and tokens for each first reply, including any runs of its own code."""
+    groups = {}
+    for reply in replies:
+        if not reply["name"].endswith(RETRY_SUFFIX):
+            groups.setdefault((reply["model_id"], reply["scenario"]), []).append(reply)
+    print("\nMedian wait and tokens per first reply. 'runs' is the mean number of times the model")
+    print("ran its own code, for replies made with --tools. Waits include those runs.\n")
+    print(f"{'model':<34}{'prompt':<16}{'replies':>8}{'wait (s)':>10}{'tokens':>9}{'runs':>7}")
+    for (model, scenario), found in sorted(groups.items()):
+        wait = median(r["seconds"] for r in found)
+        tokens = median((r["usage"] or {}).get("completion_tokens", 0) for r in found)
+        runs = [r["n_runs"] for r in found if "n_runs" in r]
+        print(
+            f"{model:<34}{scenario:<16}{len(found):>8}{wait:>10.0f}{tokens:>9.0f}"
+            f"{f'{mean(runs):.1f}' if runs else '-':>7}"
+        )
+
+
 def main():
     tasks = {s["name"] for s in load_config()["scenarios"] if "task" in s}
     replies = [
@@ -107,9 +126,10 @@ def main():
 
     print("\nScripts that ran on all 10 channels-last images, before and after one retry with the")
     print("error message, and mean tokens per reply. A script that ran can still be badly wrong.\n")
-    print(f"{'model':<28}{'prompt':<12}{'replies':>8}{'first':>7}{'retry':>7}{'tokens':>9}{'+retry':>9}")
+    print(f"{'model':<34}{'prompt':<12}{'replies':>8}{'first':>7}{'retry':>7}{'tokens':>9}{'+retry':>9}")
     for model, scenario, n, first, after, before_tokens, all_tokens in retry_summary(replies, records):
-        print(f"{model:<28}{scenario:<12}{n:>8}{first:>7}{after:>7}{before_tokens:>9}{all_tokens:>9}")
+        print(f"{model:<34}{scenario:<12}{n:>8}{first:>7}{after:>7}{before_tokens:>9}{all_tokens:>9}")
+    print_costs(replies)
 
     problems = error_summary(records)
     if problems:
