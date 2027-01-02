@@ -10,7 +10,7 @@ The aim is to depend less on individual AI providers, not to save money. We want
 - how long you have to wait for a reply
 - whether a 16GB or 24GB home graphics card is enough, or whether a shared cluster GPU makes more sense
 
-**This is work in progress.** Results last updated 1 January 2027.
+**This is work in progress.** Results last updated 2 January 2027.
 
 ## How it works
 
@@ -22,7 +22,7 @@ The aim is to depend less on individual AI providers, not to save money. We want
 
 There are two kinds of task:
 
-- **Cell counting:** count the nuclei in 10 fluorescence microscopy images, and draw the result. There are three versions of the prompt, from vague to detailed.
+- **Cell counting:** count the nuclei in 10 fluorescence microscopy images, and draw the result. There are four versions of the prompt, from vague to detailed.
 - **Coding tasks:** seven short tasks based on real code, marked by tests that the model does not see.
 
 ## Findings so far
@@ -31,7 +31,7 @@ Only one open model, Qwen3.8 27B, has been tested so far, so these are early sig
 
 ### Cell counting
 
-Each row covers 15 replies. "Plausible" means close to the counts from most of the cloud models. **It does not mean accurate**, because we do not have manual counts yet.
+Each row covers 15 replies, five to each of three prompts. "Plausible" means close to the counts from most of the cloud models. **It does not mean accurate**, because we do not have manual counts yet.
 
 | Qwen3.8 27B version | Reasoning effort | Plausible first time | Plausible after one retry | Wrong with no error, after retry | Typical wait for first reply |
 |---|---|---|---|---|---|
@@ -41,17 +41,23 @@ Each row covers 15 replies. "Plausible" means close to the counts from most of t
 | Compressed (11GB) | Medium | 7 of 15 | 9 of 15 | **5** | 55 s |
 | Compressed (11GB) | Highest | 9 of 15 | 12 of 15 | 0 | 8 min |
 
-The quick settings went wrong when the prompt left something out. Two of the three prompts do not say how the image array is laid out, and the third does. For the 11GB version, after one retry:
+The quick settings went wrong when the prompt left something out. Two of those prompts are vague: they do not say how the image array is laid out. The precise one does, and also describes the nuclei. We then tested a fourth prompt, which adds one line to a vague one:
 
-| Reasoning effort | Layout not given: plausible | Layout not given: wrong with no error | Layout given: plausible |
-|---|---|---|---|
-| Low | 2 of 10 | 8 of 10 | 5 of 5 |
-| Medium | 4 of 10 | 5 of 10 | 5 of 5 |
-| Highest | 7 of 10 | 0 of 10 | 5 of 5 |
+> `img` has shape `(501, 667, 4)`. The channels are the last axis, in the order listed above.
+
+For the 11GB version, after one retry:
+
+| Reasoning effort | Vague: plausible | Vague: wrong with no error | Vague plus one line: plausible | Vague plus one line: wrong with no error | Precise: plausible |
+|---|---|---|---|---|---|
+| Low | 2 of 10 | **8 of 10** | 4 of 5 | 0 of 5 | 5 of 5 |
+| Medium | 4 of 10 | **5 of 10** | 5 of 5 | 0 of 5 | 5 of 5 |
+| Highest | 7 of 10 | 0 of 10 | not tested | not tested | 5 of 5 |
 
 ![Bar charts of cell counting results after one retry, and the typical wait, for each version and effort level](plots/quality.png)
 
-- **With a precise prompt, the quick settings did as well as the slowest one**, in about a tenth of the time. That prompt also describes what the nuclei look like.
+- **Always state the array's shape and the order of its axes.** In this small test, that one line was enough to stop the silent wrong counts, at no cost in waiting time.
+- **Say which variables already exist, too.** With the extra line, 4 of 10 scripts still replaced the real filename with an invented one, such as "cells.tif". None did with the precise prompt, which says that `filename` is already defined.
+- **With a precise prompt, the quick settings did as well as the slowest one**, in about a tenth of the time.
 - **With a vague prompt, they often guessed wrong and gave no error.** All 13 wrong scripts took a slice of the wrong part of the image. At the highest effort, scripts usually checked the layout first.
 - **Compression may matter more at low effort.** At the highest effort, the 11GB version was not clearly worse than full precision. At low effort it had 8 silent errors against 2, but the samples are small and the two versions ran on different server software.
 - **Most crashes came from misused library functions**, including some that do not exist.
@@ -135,7 +141,6 @@ These are cell counts for two of the 10 images, from one saved reply per model. 
 
 ## Still to come
 
-- Whether stating the image layout is enough to prevent silent errors, or whether the rest of the precise prompt matters too
 - Whether the quick settings do better when the model can run its own code before answering
 - Other models: Qwen4 35B-A3B and Muse Glimmer 1.5 30B
 - A cloud model on the same coding tasks, if the cost is agreed

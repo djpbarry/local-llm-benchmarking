@@ -14,7 +14,7 @@ HERE = Path(__file__).parent
 
 # Cell counting after one retry, as (plausible, wrong with no error, no result)
 CELL_COUNTING = [
-    # version and effort, median wait in seconds, layout not given, layout given
+    # version and effort, median wait in seconds, vague prompts, precise prompt
     ("11GB, low effort", 48, (2, 8, 0), (5, 0, 0)),
     ("11GB, medium effort", 55, (4, 5, 1), (5, 0, 0)),
     ("11GB, highest effort", 474, (7, 0, 3), (5, 0, 0)),
@@ -53,7 +53,7 @@ def plot_quality():
         1, 3, figsize=(10, 3.9), sharey=True, width_ratios=(10, 5, 6), layout="constrained"
     )
     rows = range(len(CELL_COUNTING))
-    titles = ("Image layout not in the prompt", "Layout in the prompt")
+    titles = ("Vague prompts, without the image layout", "Precise prompt")
     for panel, (ax, title) in enumerate(zip(axes, titles)):
         left = [0] * len(rows)
         for i, outcome in enumerate(OUTCOMES):

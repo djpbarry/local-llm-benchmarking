@@ -19,7 +19,7 @@ Two parts to build:
 
 ## Current state
 
-Last updated 1 January 2027.
+Last updated 2 January 2027.
 
 All replies and retries so far are in git, and no cluster output is outstanding.
 
@@ -32,13 +32,14 @@ All replies and retries so far are in git, and no cluster output is outstanding.
 **Working on the cluster:**
 
 - vLLM serves Qwen3.8 27B at full precision on the A100.
-- All 41 evaluation tests passed on 1 January 2027 (three more have been added since, and pass on the Windows PC), and `baseline` matches all 80 channels-last counts.
+- All 44 evaluation tests passed on 2 January 2027, and `baseline` matches all 80 channels-last counts.
+- Tool calls work with llama.cpp and the 11GB Qwen. They have not been tested with vLLM.
 - `generate`, `retry` and `evaluate` work. The 38 full-precision Qwen replies in git (15 at low effort, 15 at `xhigh` and 8 retries) have been evaluated.
 - `sheet` works. The user has opened the contact sheet and looked at image 10.
 
 **Main finding so far:** `xhigh` effort plus one retry gives 14 of 15 working scripts with plausible counts, for about 8 times the tokens of low effort. Low effort stays at 10 of 15 plausible, plus 2 that silently use the wrong channel. This is one model on one task, and accuracy has not been measured. The 11GB compressed file gave 12 of 15 with the same settings, and solved all 20 replies to the four new coding tasks. 
 
-**Second finding, 1 January 2027: the quick settings look usable only if the prompt is precise.** With the 11GB file, low and `medium` effort are about 3-10 times quicker than `xhigh`. When the prompt gave the array layout, both had 5 of 5 plausible after a retry. When it did not, 13 of 20 scripts silently used the wrong part of the image, against 0 of 10 at `xhigh`. Low effort also solved 32 of 35 replies to coding tasks, with 2 silent errors. This fits the intended workflow, where a stronger model writes the specification. See "Local model results".
+**Second finding, 1 January 2027: the quick settings look usable only if the prompt is precise.** With the 11GB file, low and `medium` effort are about 3-10 times quicker than `xhigh`. When the prompt gave the array layout, both had 5 of 5 plausible after a retry. When it did not, 13 of 20 scripts silently used the wrong part of the image, against 0 of 10 at `xhigh`. Low effort also solved 32 of 35 replies to coding tasks, with 2 silent errors. This fits the intended workflow, where a stronger model writes the specification. **On 2 January, one added line giving the array's shape and axis order was enough to stop the silent wrong counts** (0 of 10). See "Local model results".
 
 **Third finding, 1 January 2027: for several requests at once, full precision on vLLM beats the 11GB file on llama.cpp.** With 16 at once it gets through 1.6 times as much work, and each reply takes only 15% longer than a request on its own. See "Speed test".
 
@@ -46,12 +47,12 @@ The three `pixi.lock` files used on the cluster are in git, so later runs use th
 
 **Next steps:**
 
-An outside review, `RECOMMENDATIONS.md`, was considered on 1 January 2027, and the order below takes it into account. **The user asked for this plan to be written down, not built.** The user gave the go-ahead for steps 1 and 4 later that day. Step 6 still needs one.
+An outside review, `RECOMMENDATIONS.md`, was considered on 1 January 2027, and the order below takes it into account. The user gave the go-ahead for steps 1 and 4 the same day. Step 6 still needs one.
 
-1. **Layout-only prompt:** written on 1 January 2027 as `prompts/layout.md`, and in `config.toml` as `layout`. It is `clarified.md` plus one line giving the array shape and channel order. The user approved the wording the same day, so it is now fixed. No replies have been collected yet. It shows whether the layout is enough to prevent silent errors. `corrected.md` also describes the nuclei, calls `img` a NumPy array and says `filename` is already defined, so this does not separate those.
+1. **Layout-only prompt:** done on 2 January 2027. The layout line is enough to prevent silent wrong counts. See "the layout-only prompt" under "Local model results".
 2. **Full-precision Qwen, low effort:** done, and added to `README.md`. See "Qwen3.8 27B, full precision, low effort: coding tasks".
-3. **11GB Qwen:** the three harder coding tasks at low effort are done. Still to do: the layout-only prompt at low and `medium` effort, five replies each, then `retry` and `evaluate`.
-4. **Let the model run its own code**, as a separate mode. This is the most valuable step. `tool_check.py`, which tests tool calls, is written but has not been run on a real server. Its result decides between tool calls and a simple loop, and the mode itself is built after that. See "Letting the model run its own code".
+3. **11GB Qwen:** done. All seven coding tasks and all four cell counting prompts have been run at low effort.
+4. **Let the model run its own code**, as a separate mode. This is the next and most valuable step. Tool calls passed the check on llama.cpp, so it can use them. Agree the design with the user, then build it. See "Letting the model run its own code".
 5. **Qwen4 35B-A3B** (`serve-qwen4`) at low effort on everything. It should be much faster. Muse Glimmer comes after it. Then add tasks that change several files or a longer script, and build tasks 4, 6 and 10 if they are still needed.
 6. **Cloud comparison:** the coding tasks and cell counting, five replies each, starting with DeepSeek Flash. Check its current name, settings and price first. Nothing loads `.env` yet, so that needs adding. The user has to agree the cost and run it with their own key.
 
@@ -62,7 +63,7 @@ At any time, without a GPU:
 
 **Waiting for the user to decide:**
 
-- Tool calls or a simple loop for running code? Claude suggests tool calls, after a short test on both servers, with the loop as the fallback.
+- The design for letting the model run its own code: the wording it is given, the limits, and which prompts and tasks to run. Claude suggests tool calls, now that they work on llama.cpp.
 - Build the function lookup tool at the same time? Claude and the review both suggest testing it separately.
 - Pay for a cloud comparison?
 - Move the cluster details out of this public file? They would stay in the git history.
@@ -74,6 +75,7 @@ Speculative decoding has not been tried. See "Not built yet" for the rest.
 | Claim, for the 11GB file | p |
 |---|---|
 | Low and `medium` effort: fewer silent errors with the precise prompt (0 of 10 against 13 of 20) | 0.001 |
+| Low and `medium` effort: fewer silent errors with the layout line than with `clarified` (0 of 10 against 7 of 10) | 0.003 |
 | Low effort: more silent errors than full precision (8 of 15 against 2 of 15) | 0.05, and the servers differ |
 | `medium` worse than low at coding (16 of 20 against 20 of 20) | 0.11, or 0.048 for `csv_header` alone |
 | `xhigh`: worse than full precision (12 of 15 against 14 of 15) | 0.60, so not shown |
@@ -162,7 +164,7 @@ On the cluster, 29 December 2026, with vLLM 0.36.0, PyTorch 2.14.0 (CUDA 13.0) a
 - **Speed:** 478 tokens in 17 seconds for one request at low reasoning effort, so about 28 tokens per second. This is one measurement.
 - **First reply:** the code looked right, but comments in its usage example gave wrong component counts (4 and 2; both should be 3 by hand count). This is an example of a confident silent error.
 
-Not tested: structured output, tool calls, long contexts, any other large model, or any 4-bit model.
+Not tested on vLLM: structured output, tool calls, long contexts, any other large model, or any 4-bit model.
 
 ### Known pitfalls
 
@@ -373,7 +375,7 @@ Suggested 30 December 2026. **Only `medium` effort has been agreed.**
 
 Planned 1 January 2027, from `RECOMMENDATIONS.md`. The user gave the go-ahead the same day. **Only the tool call check is built.** The model runs code in the sandbox, sees the output and revises before its final answer. Three of the four `medium` failures on `csv_header` crash on the example in the prompt, so one run would have exposed them.
 
-- **First, run `tool_check.py` on both servers.** It asks the model to run a given script through a tool, returns a made-up result, and reports four things: whether the tool was called, whether the code arrived unchanged, whether the result was used, and whether the model can see its own earlier reasoning. If calls are missed or code is damaged, use a simple loop that runs the code block in each reply instead.
+- **Tool calls work on llama.cpp:** on 2 January 2027, `tool_check.py` passed all 8 tries with the 11GB Qwen at low effort. The tool was called, the code arrived unchanged, the made-up result was used, and the model could see its earlier reasoning. **Run it on vLLM too** before using this mode there (`--model qwen3.8-27b-bf16-low`). If it fails, use a simple loop that runs the code block in each reply.
 - **Never reveal the hidden checks**, their results or how many passed. `run_task` copies `check.py` into the same folder as the solution, so the model's own runs need a separate route that leaves it out.
 - **Give it only what a user would have:** the prompt, its examples and, for cell counting, image 10.
 - **Limits:** about five runs, with a limit on the time for each and on total tokens.
@@ -581,7 +583,7 @@ Collected 31 December 2026, with the same server, prompts and seeds as `xhigh`. 
 
 - **All 13 silent errors come from `img[0]`**, which takes the first row of pixels instead of the nuclear channel. Confirmed by reading the first replies. Several state the assumption in a comment, but none checks it. Counts are 0-2, or the 3, 5, 8, 13, 230 (or 253) pattern.
 - **A retry can turn a crash into a silent error.** This happened to `clarified` 03 at low effort and `specific` 04 at `medium`, which reports 0 cells on every image.
-- **`corrected` is the only prompt that gives the layout**, and it also describes the nuclei, so the benefit cannot be pinned on the layout alone.
+- **Of these three prompts, only `corrected` gives the layout**, and it also describes the nuclei. The `layout` prompt, tested later, shows that the layout is enough. See "the layout-only prompt" below.
 - **Against full precision at low effort:** 8 silent errors against 2, and 1 of 5 plausible on `specific` against 5 of 5. Compression may cost more at low effort, but the samples are small and the server differs too.
 - **Image 10:** 6 of 7 plausible scripts at low effort and 7 of 9 at `medium` are within the user's 22-24. The others gave 25.
 - **Channel order:** of the 20 `specific` and `clarified` scripts, three gave the same counts both ways: `clarified` 05 at low, and `specific` 01 and 05 at `medium`.
@@ -649,6 +651,20 @@ Collected 31 December 2026, with the same server, prompts and seeds as `xhigh`. 
 - **`grow_cells` 01 (silent):** passes each nucleus to `distance_transform_edt` instead of its background, as two full-precision replies did. Here the first nucleus fills all of the background. With both versions, 3 of 10 replies made this mistake.
 - **`delaunay` 04 (error):** the same `matrix_rank` fault as full-precision `delaunay` 05.
 - **Of the 8 low-effort failures from both versions,** one run on a normal example would show 5. The two `delaunay` faults and `scaling_fit` 02 would probably be missed.
+
+### Qwen3.8 27B, 3.2-bit (11GB file): the layout-only prompt
+
+2 January 2027, with llama.cpp on the A100. `layout.md` is `clarified.md` plus one line giving the array shape and channel order. Channels-last images, as plausible / silently wrong / failed:
+
+| Effort | First try | After a retry | `clarified`, after a retry | Median wait |
+|---|---|---|---|---|
+| Low | 3 / 0 / 2 | 4 / 0 / 1 | 1 / 4 / 0 | 44 s |
+| `medium` | 5 / 0 / 0 | 5 / 0 / 0 | 1 / 3 / 1 | 55 s |
+
+- **The layout line is enough to stop the silent wrong counts:** 0 of 10, against 7 of 10 with `clarified` (Fisher's exact test, p = 0.003). All 10 replies use channel 0 of the last axis.
+- **Crashes are still wrong library calls:** `ndimage.measure` (low 01) and `find_contours` from `skimage.segmentation` (low 04, fixed by the retry). The retry of low 01 then imports `threshold_otsu` from `skimage.measure`.
+- **Invented filenames:** 4 of 10 scripts (02 and 03 at both efforts) replace `filename` with "cells.tif" or "image.tif", with no error. None of the 10 `corrected` scripts did. That prompt says `filename` is already defined, which may be why, but this has not been tested separately (p = 0.08 against all three other prompts).
+- **Image 10:** 5 of 9 are within the user's 22-24. The other four gave 25, and 40 on image 16.
 
 ## What to build
 
